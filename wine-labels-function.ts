@@ -174,7 +174,7 @@ async function albumPhotos(link: string) {
 
 // Relais pour le tableau de bord (météo, radar) : utile aux vieux appareils (iPad iOS 9) qui n'acceptent plus les certificats d'Open-Meteo / RainViewer.
 const PX = /^(api\.open-meteo\.com|geocoding-api\.open-meteo\.com|api\.rainviewer\.com|site\.api\.espn\.com)$/;
-const TX = /^(tilecache\.rainviewer\.com|[a-d]\.basemaps\.cartocdn\.com)$/;
+const TX = /^(tilecache\.rainviewer\.com|tile\.openstreetmap\.org)$/;
 async function tileData(url: string) {
   const u = new URL(url); if (u.protocol !== 'https:' || !TX.test(u.hostname)) return null;
   const r = await fetch(u, { headers: { 'User-Agent': UA } }); if (!r.ok) return null;

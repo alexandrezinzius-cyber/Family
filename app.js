@@ -8300,9 +8300,9 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                     hrs.push(i);
             });
             var rest = hrs.slice();
-            if (rest.length < 8)
+            if (rest.length < 24)
                 j.hourly.time.forEach(function (tm, i) {
-                    if (tm.slice(0, 10) > today && rest.length < 8)
+                    if (tm.slice(0, 10) > today && rest.length < 24)
                         rest.push(i);
                 });
             var k = KIND(cur.weather_code), dMax = Math.round(j.daily.temperature_2m_max[0]), dMin = Math.round(j.daily.temperature_2m_min[0]);
@@ -8354,7 +8354,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             return { cx: Math.floor(x), cy: Math.floor(y), mx: (x - (Math.floor(x) - 1)) / 3 * 100, my: (y - (Math.floor(y) - 1)) / 3 * 100 };
         }
         var radarUrl = function (f, x, y) { return "".concat(radar.host).concat(f.path, "/256/").concat(Z, "/").concat(x, "/").concat(y, "/2/1_0.png"); };
-        var baseUrl = function (x, y) { return "https://a.basemaps.cartocdn.com/rastertiles/voyager/".concat(Z, "/").concat(x, "/").concat(y, ".png"); };
+        var baseUrl = function (x, y) { return "https://tile.openstreetmap.org/".concat(Z, "/").concat(x, "/").concat(y, ".png"); };
         function radarHTML() {
             var c = city(), g = tileGeo(c), head = "<h3 class=\"script\">Radar de pr\u00E9cipitations</h3>";
             if (!radar)
@@ -8368,7 +8368,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                     over += "<img class=\"rt ro\" data-x=\"".concat(x, "\" data-y=\"").concat(y, "\" style=\"").concat(st, "\" ").concat(via() ? "" : "src=\"".concat(esc(radarUrl(f, x, y)), "\""), " alt=\"\">");
                 }
             var time = new Date(f.time * 1e3).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-            return "<div class=\"card glass\">".concat(head, "<div class=\"radarbar\"><b id=\"radarTime\">").concat(esc(time), "</b><span class=\"grow\"></span><button class=\"btn small\" id=\"radarPlay\">Animer (2 h)</button></div>\n    <div class=\"chips radarzoom\">").concat(ZOOMS.map(function (z) { return "<button class=\"chip ".concat(z[0] === Z ? "on" : "", "\" data-rz=\"").concat(z[0], "\">").concat(z[1], "</button>"); }).join(""), "</div>\n    <div class=\"radar\"><div class=\"radarmap\">").concat(base).concat(over, "<i class=\"radarpin\" style=\"left:").concat(g.mx, "%;top:").concat(g.my, "%\"></i><span class=\"radarcity ").concat(g.mx > 55 ? "l" : "", "\" style=\"left:").concat(g.mx, "%;top:").concat(g.my, "%\">").concat(esc(c.name), "</span></div></div>\n    <p class=\"muted small\">Pluie en bleu (plus fonc\u00E9 = plus intense) \u00B7 position : ").concat(esc(c.name), " (point rouge) \u00B7 images toutes les 10 minutes \u00B7 \u00A9 RainViewer, \u00A9 OpenStreetMap, \u00A9 CARTO</p></div>");
+            return "<div class=\"card glass\">".concat(head, "<div class=\"radarbar\"><b id=\"radarTime\">").concat(esc(time), "</b><span class=\"grow\"></span><button class=\"btn small\" id=\"radarPlay\">Animer (2 h)</button></div>\n    <div class=\"chips radarzoom\">").concat(ZOOMS.map(function (z) { return "<button class=\"chip ".concat(z[0] === Z ? "on" : "", "\" data-rz=\"").concat(z[0], "\">").concat(z[1], "</button>"); }).join(""), "</div>\n    <div class=\"radar\"><div class=\"radarmap\">").concat(base).concat(over, "<i class=\"radarpin\" style=\"left:").concat(g.mx, "%;top:").concat(g.my, "%\"></i><span class=\"radarcity ").concat(g.mx > 55 ? "l" : "", "\" style=\"left:").concat(g.mx, "%;top:").concat(g.my, "%\">").concat(esc(c.name), "</span></div></div>\n    <p class=\"muted small\">Pluie en bleu (plus fonc\u00E9 = plus intense) \u00B7 position : ").concat(esc(c.name), " (point rouge) \u00B7 images toutes les 10 minutes \u00B7 \u00A9 RainViewer, \u00A9 les contributeurs d\u2019OpenStreetMap</p></div>");
         }
         function setFrame(i, first) {
             return __awaiter(this, void 0, void 0, function () {
