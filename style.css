@@ -376,6 +376,33 @@ main.sheet { position: relative; background: var(--sheet); border-radius: 38px 3
 .radarcity{position:absolute;z-index:3;margin:8px 0 0 10px;padding:1px 6px;border-radius:8px;background:rgba(255,255,255,.88);font-size:.74rem;font-weight:600;color:#7a2222;white-space:nowrap}
 .radarzoom{margin:4px 0 8px}
 .radarcity.l{margin:8px 0 0 -10px;-webkit-transform:translateX(-100%);transform:translateX(-100%)}
+/* module météo */
+.wxfull .wxtemp.big{font-size:3.4rem;line-height:1}.wxalert{margin:8px 0;padding:8px 12px;border-radius:12px;background:#fdecc8;color:#7a4b00;font-weight:600}
+.wxtiles{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:8px -4px 0}.wxtile{-webkit-flex:1 1 140px;flex:1 1 140px;margin:4px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.7);display:block}.wxtile b{display:block;font-size:1.2rem}
+.wxhours.scroll{display:-webkit-flex;display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:6px}.wxhours.scroll .wxh{-webkit-flex:0 0 58px;flex:0 0 58px;width:58px;margin:0 4px 0 0}
+.wxcurve{margin-top:4px}.wxl{font-size:10px;fill:#6b7a72}
+.wxday{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)}.wxday .dn{width:92px;font-weight:600;text-transform:capitalize}.wxday .dl{-webkit-flex:1;flex:1;margin-left:8px;min-width:0}.wxday .rg{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;width:150px}.wxday .rg small{width:30px;text-align:center}.wxbar{position:relative;-webkit-flex:1;flex:1;height:6px;border-radius:3px;background:rgba(0,0,0,.08);display:block}.wxbar i{position:absolute;top:0;height:6px;border-radius:3px;background:linear-gradient(90deg,#8fb7e3,#e07a3a);display:block}.wxday .dp{width:56px;text-align:right}.wxday .dw{width:62px;text-align:right}
+.dashbar{margin:0 0 10px}.dashbar .btn{margin-right:8px}
+/* mode écran */
+body.ambopen{overflow:hidden}
+.amb{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9000;background:#10201a;color:#fff;overflow:hidden;font-size:1.1rem}
+.ambscr{position:absolute;left:0;top:0;right:0;bottom:0;padding:5% 6% 9%}
+.ambw,.ambn{height:100%;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:center;justify-content:center}
+.ambnow{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}.ambnow>div{margin-left:24px;display:block}.ambnow span,.ambnow small,.ambtemp,.ambcity{display:block}.ambtemp{font-size:6.5rem;line-height:1;font-weight:500}.ambcity{font-size:1.4rem;opacity:.8}.ambnow span{font-size:1.6rem}.ambnow small{opacity:.75;margin-top:4px}
+.ambalrt{margin:16px 0 0;padding:10px 16px;border-radius:14px;background:#f6b73c;color:#3a2600;font-weight:700}
+.ambhours,.ambdays{display:-webkit-flex;display:flex;margin-top:22px}.ambhours>div,.ambdays>div{-webkit-flex:1;flex:1;text-align:center;padding:10px 4px;margin:0 4px;border-radius:16px;background:rgba(255,255,255,.08)}.ambhours small,.ambdays small{display:block;opacity:.8}.ambhours b,.ambdays b{display:block;font-size:1.4rem}.ambdays small:first-child{text-transform:capitalize}
+.ambn h2{font-size:1.6rem;margin:0 0 14px}.ambtop{display:-webkit-flex;display:flex}.ambtop .ambimg{width:34%;height:230px;background-size:cover;background-position:center;border-radius:16px;margin-right:20px;-webkit-flex:0 0 auto;flex:0 0 auto}.ambtop h3{font-size:2rem;line-height:1.2;margin:0 0 10px}.ambtop p{opacity:.85;margin:0 0 8px;font-size:1.15rem}.ambn ul{list-style:none;margin:20px 0 0;padding:0}.ambn li{padding:10px 0;border-top:1px solid rgba(255,255,255,.14);font-size:1.25rem}
+.ambtag{display:inline-block;padding:2px 10px;border-radius:8px;background:#d33a3a;color:#fff;font-size:.9rem;font-weight:700;letter-spacing:.06em;vertical-align:middle}.ambtag.live{background:#2f7d5b}.ambtag.sm{font-size:.7rem;padding:1px 6px}
+.ambbanner{position:absolute;left:0;right:0;top:0;padding:12px 6%;background:#b3261e;font-weight:600;font-size:1.15rem}
+.ambp{position:absolute;left:0;top:0;right:0;bottom:0;background:#000}.ambl{position:absolute;left:0;top:0;right:0;bottom:0;background-position:center;background-repeat:no-repeat;opacity:0;-webkit-transition:opacity 1.4s;transition:opacity 1.4s}.ambl.on{opacity:1}.ambcap{position:absolute;left:5%;bottom:11%;text-shadow:0 1px 6px #000;font-size:1.2rem}
+.amb.s-photos .ambscr{padding:0}
+.ambclock{position:absolute;left:5%;bottom:3%;text-shadow:0 1px 6px rgba(0,0,0,.6)}.ambclock b{font-size:2.4rem;font-weight:500;margin-right:14px}.ambclock small{font-size:1.1rem;opacity:.85;text-transform:capitalize}
+.ambprog{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.12)}.ambprog i{display:block;height:4px;width:0;background:#8fc3a6}
+.ambbar{position:absolute;right:4%;bottom:3%;display:none;background:rgba(0,0,0,.6);border-radius:30px;padding:6px 10px}.ambbar.on{display:-webkit-flex;display:flex}.ambbar button{background:none;border:0;color:#fff;font:inherit;padding:10px 14px}
+.ambmsg{font-size:1.6rem;text-align:center;opacity:.8}
+@media (orientation:portrait){.ambtemp{font-size:5rem}.ambtop{display:block}.ambtop .ambimg{width:100%;margin:0 0 12px}.ambhours{-webkit-flex-wrap:wrap;flex-wrap:wrap}.ambhours>div{-webkit-flex:0 0 22%;flex:0 0 22%;margin:4px}}
+.amb.black{background:#000;z-index:9500}
+.ambpsg{margin:0 0 16px;padding:12px 16px;border-radius:14px;background:rgba(255,255,255,.1);font-size:1.4rem}.ambpsg.live{background:rgba(211,58,58,.25)}.ambpsg small{display:block;opacity:.8;font-size:1rem;margin-top:2px}.ambbanner.psg{background:#173a6b}.ambbanner small{opacity:.85;margin-left:8px}
 /* LEGACY-FALLBACK : généré (iOS 9 : pas de grille CSS ni de « gap » sur flex). Classes posées par compat.js */
 .nogap .btn > * + *{margin-left:6px}
 .nogap .bar > *{margin-right:10px;margin-bottom:10px}

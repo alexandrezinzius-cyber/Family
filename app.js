@@ -2316,6 +2316,430 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         var importCellar = function () { return importFile("cellar_items", "data/cellar.json"); };
         return { importRecipes: importRecipes, importCellar: importCellar };
     })();
+    __m.zip = /* @__PURE__ */ (function () {
+        var LB = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], LE = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+        var DB = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577], DE = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+        var ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+        function tree(lens, off, n) {
+            var t = { c: new Uint16Array(16), s: new Uint16Array(n) }, o = new Uint16Array(16);
+            var i, sum = 0;
+            for (i = 0; i < n; i++)
+                t.c[lens[off + i]]++;
+            t.c[0] = 0;
+            for (i = 0; i < 16; i++) {
+                o[i] = sum;
+                sum += t.c[i];
+            }
+            for (i = 0; i < n; i++)
+                if (lens[off + i])
+                    t.s[o[lens[off + i]]++] = i;
+            return t;
+        }
+        function inflate(src, outLen) {
+            var out = new Uint8Array(outLen);
+            var sp = 0, op = 0, tag = 0, cnt = 0;
+            var bit = function () {
+                if (!cnt) {
+                    tag = src[sp++];
+                    cnt = 8;
+                }
+                var b = tag & 1;
+                tag >>= 1;
+                cnt--;
+                return b;
+            };
+            var bits = function (n) {
+                var v = 0;
+                for (var i = 0; i < n; i++)
+                    v |= bit() << i;
+                return v;
+            };
+            var dec = function (t) {
+                var sum = 0, cur = 0, len = 0;
+                do {
+                    cur = 2 * cur + bit();
+                    len++;
+                    sum += t.c[len];
+                    cur -= t.c[len];
+                } while (cur >= 0 && len < 16);
+                return t.s[sum + cur];
+            };
+            var fl = new Uint8Array(288);
+            for (var i = 0; i < 288; i++)
+                fl[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+            var fd = new Uint8Array(30);
+            for (var i = 0; i < 30; i++)
+                fd[i] = 5;
+            var FLT = tree(fl, 0, 288), FDT = tree(fd, 0, 30);
+            var last;
+            do {
+                last = bit();
+                var type = bits(2);
+                var lt = void 0, dt = void 0;
+                if (type === 0) {
+                    cnt = 0;
+                    var len = src[sp] | src[sp + 1] << 8;
+                    sp += 4;
+                    for (var i = 0; i < len; i++)
+                        out[op++] = src[sp++];
+                    continue;
+                }
+                if (type === 1) {
+                    lt = FLT;
+                    dt = FDT;
+                }
+                else if (type === 2) {
+                    var hl = bits(5) + 257, hd = bits(5) + 1, hc = bits(4) + 4, lens = new Uint8Array(320);
+                    for (var i = 0; i < hc; i++)
+                        lens[ORDER[i]] = bits(3);
+                    var ct = tree(lens, 0, 19);
+                    var n = 0;
+                    var all = new Uint8Array(320);
+                    while (n < hl + hd) {
+                        var s = dec(ct);
+                        var rep = void 0, val = 0;
+                        if (s < 16) {
+                            all[n++] = s;
+                            continue;
+                        }
+                        if (s === 16) {
+                            val = all[n - 1];
+                            rep = 3 + bits(2);
+                        }
+                        else if (s === 17)
+                            rep = 3 + bits(3);
+                        else
+                            rep = 11 + bits(7);
+                        while (rep--)
+                            all[n++] = val;
+                    }
+                    lt = tree(all, 0, hl);
+                    dt = tree(all, hl, hd);
+                }
+                else
+                    throw new Error("zip : bloc invalide");
+                for (;;) {
+                    var s = dec(lt);
+                    if (s < 256) {
+                        out[op++] = s;
+                        continue;
+                    }
+                    if (s === 256)
+                        break;
+                    s -= 257;
+                    var len = LB[s] + bits(LE[s]);
+                    var d = dec(dt), dist = DB[d] + bits(DE[d]);
+                    for (var i = 0; i < len; i++) {
+                        out[op] = out[op - dist];
+                        op++;
+                    }
+                }
+            } while (!last);
+            return out;
+        }
+        function readZip(buf) {
+            var u = new Uint8Array(buf), dv = new DataView(buf), ents = {};
+            var e = u.length - 22;
+            while (e >= 0 && dv.getUint32(e, true) !== 101010256)
+                e--;
+            if (e < 0)
+                throw new Error("fichier zip invalide");
+            var n = dv.getUint16(e + 10, true);
+            var p = dv.getUint32(e + 16, true);
+            for (var i = 0; i < n; i++) {
+                if (dv.getUint32(p, true) !== 33639248)
+                    break;
+                var cs = dv.getUint32(p + 20, true), us = dv.getUint32(p + 24, true), off = dv.getUint32(p + 42, true);
+                var nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), method = dv.getUint16(p + 10, true);
+                var name = "";
+                for (var k = 0; k < nl; k++)
+                    name += String.fromCharCode(u[p + 46 + k]);
+                try {
+                    name = decodeURIComponent(escape(name));
+                }
+                catch (er) {
+                }
+                var x = p + 46 + nl;
+                var xe = x + xl;
+                while (x + 4 <= xe) {
+                    var id = dv.getUint16(x, true), sz = dv.getUint16(x + 2, true);
+                    if (id === 1) {
+                        var q = x + 4;
+                        if (us === 4294967295) {
+                            us = dv.getUint32(q, true);
+                            q += 8;
+                        }
+                        if (cs === 4294967295) {
+                            cs = dv.getUint32(q, true);
+                            q += 8;
+                        }
+                        if (off === 4294967295)
+                            off = dv.getUint32(q, true);
+                    }
+                    x += 4 + sz;
+                }
+                ents[name] = { method: method, cs: cs, us: us, off: off };
+                p += 46 + nl + xl + cl;
+            }
+            var get = function (name) {
+                var m = ents[name];
+                if (!m)
+                    return null;
+                var st = m.off + 30 + dv.getUint16(m.off + 26, true) + dv.getUint16(m.off + 28, true);
+                return m.method === 0 ? u.subarray(st, st + m.us) : inflate(u.subarray(st, st + m.cs), m.us);
+            };
+            return { names: Object.keys(ents), get: get };
+        }
+        function utf8(bytes) {
+            var s = "";
+            for (var i = 0; i < bytes.length; i += 8192)
+                s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+            try {
+                return decodeURIComponent(escape(s));
+            }
+            catch (e) {
+                return s;
+            }
+        }
+        return { inflate: inflate, readZip: readZip, utf8: utf8 };
+    })();
+    __m.rtk = (function () {
+        var _d = __m.util, $ = _d.$, toast = _d.toast, openModal = _d.openModal, closeModal = _d.closeModal, esc = _d.esc, compressImage = _d.compressImage;
+        var db = __m.db;
+        var _e = __m.zip, readZip = _e.readZip, utf8 = _e.utf8;
+        var harmonizeIngredients = __m.shopping.harmonizeIngredients;
+        var readBuf = function (f) { return new Promise(function (res, rej) {
+            var r = new FileReader();
+            r.onload = function () { return res(r.result); };
+            r.onerror = function () { return rej(new Error("lecture impossible")); };
+            r.readAsArrayBuffer(f);
+        }); };
+        var norm = function (s) { return String(s || "").toLowerCase().replace(/\s+/g, " ").trim(); };
+        var num = function (v) {
+            var n = parseInt(v, 10);
+            return isNaN(n) ? null : n;
+        };
+        var FIELDS = ["title", "category", "description", "ingredients", "instructions", "servings", "prep_minutes", "cook_minutes", "total_minutes", "source_url", "notes", "nutrition"];
+        function toRow(r) {
+            return {
+                external_id: r.uuid,
+                title: String(r.title || "").trim(),
+                category: r.categories && r.categories[0] && r.categories[0].title || "",
+                description: r.description || "",
+                ingredients: harmonizeIngredients(r.ingredients || "") || "",
+                instructions: r.instructions || "",
+                servings: r.quantity ? String(r.quantity) : "",
+                prep_minutes: num(r.preparationTime),
+                cook_minutes: num(r.cookingTime),
+                total_minutes: num(r.totalTime),
+                source_url: r.url || "",
+                notes: r.notes || "",
+                nutrition: r.nutrition || "",
+                favorite: !!r.favorite,
+                rating: r.rating || 0
+            };
+        }
+        var same = function (a, b) { return String(a == null ? "" : a) === String(b == null ? "" : b); };
+        var mime = function (u) { return u[0] === 137 ? "image/png" : "image/jpeg"; };
+        function importRtk(file, say) {
+            return __awaiter(this, void 0, void 0, function () {
+                var zip, src, _d, have, byId, byTitle, added, updated, photos, same0, adds, jobs, up, i, jobs_1, jobs_1_1, j, url, e_16, e_17_1, adds_1, adds_1_1, a, url, e_18, e_19_1;
+                var e_17, _e, e_19, _f;
+                var _this = this;
+                return __generator(this, function (_g) {
+                    switch (_g.label) {
+                        case 0:
+                            say("Lecture du fichier\u2026");
+                            _d = readZip;
+                            return [4 /*yield*/, readBuf(file)];
+                        case 1:
+                            zip = _d.apply(void 0, [_g.sent()]), src = [];
+                            zip.names.filter(function (n) { return /^recipes.*\.json$/.test(n); }).forEach(function (n) {
+                                try {
+                                    JSON.parse(utf8(zip.get(n))).forEach(function (r) { return src.push(r); });
+                                }
+                                catch (e) {
+                                }
+                            });
+                            if (!src.length)
+                                throw new Error("aucune recette dans ce fichier");
+                            have = db.store.t.recipes, byId = {}, byTitle = {};
+                            have.forEach(function (r) {
+                                if (r.external_id)
+                                    byId[r.external_id] = r;
+                                byTitle[norm(r.title)] = r;
+                            });
+                            added = 0, updated = 0, photos = 0, same0 = 0;
+                            adds = [], jobs = [];
+                            src.forEach(function (s) {
+                                if (!s.title)
+                                    return;
+                                var row = toRow(s), cur = byId[row.external_id] || byTitle[norm(row.title)];
+                                var pic = (s.pictures && s.pictures[0] || "").split("/").pop(), hasPic = pic && zip.names.indexOf(pic) >= 0;
+                                if (!cur) {
+                                    adds.push({ row: row, pic: hasPic ? pic : "" });
+                                    return;
+                                }
+                                var ch = {};
+                                FIELDS.forEach(function (k) {
+                                    var v = row[k];
+                                    if (v !== "" && v !== null && !same(v, cur[k]))
+                                        ch[k] = v;
+                                });
+                                if (!cur.external_id)
+                                    ch.external_id = row.external_id;
+                                if (Object.keys(ch).length)
+                                    jobs.push({ cur: cur, ch: ch, pic: !cur.photo_url && hasPic ? pic : "" });
+                                else if (!cur.photo_url && hasPic)
+                                    jobs.push({ cur: cur, ch: {}, pic: pic });
+                                else
+                                    same0++;
+                            });
+                            up = function (pic) { return __awaiter(_this, void 0, void 0, function () {
+                                var u, blob, _d, _e;
+                                return __generator(this, function (_f) {
+                                    switch (_f.label) {
+                                        case 0:
+                                            u = zip.get(pic);
+                                            if (!u)
+                                                return [2 /*return*/, null];
+                                            blob = new Blob([u], { type: mime(u) });
+                                            photos++;
+                                            _e = (_d = db).uploadPhoto;
+                                            return [4 /*yield*/, compressImage(blob)];
+                                        case 1: return [2 /*return*/, _e.apply(_d, [_f.sent(), "recipes"])];
+                                    }
+                                });
+                            }); };
+                            i = 0;
+                            _g.label = 2;
+                        case 2:
+                            _g.trys.push([2, 12, 13, 14]);
+                            jobs_1 = __values(jobs), jobs_1_1 = jobs_1.next();
+                            _g.label = 3;
+                        case 3:
+                            if (!!jobs_1_1.done) return [3 /*break*/, 11];
+                            j = jobs_1_1.value;
+                            say("Mise \xE0 jour " + ++i + " / " + jobs.length + "\u2026");
+                            _g.label = 4;
+                        case 4:
+                            _g.trys.push([4, 9, , 10]);
+                            if (!j.pic) return [3 /*break*/, 6];
+                            return [4 /*yield*/, up(j.pic)];
+                        case 5:
+                            url = _g.sent();
+                            if (url)
+                                j.ch.photo_url = url;
+                            _g.label = 6;
+                        case 6:
+                            if (!Object.keys(j.ch).length) return [3 /*break*/, 8];
+                            return [4 /*yield*/, db.patch("recipes", j.cur.id, j.ch)];
+                        case 7:
+                            _g.sent();
+                            updated++;
+                            _g.label = 8;
+                        case 8: return [3 /*break*/, 10];
+                        case 9:
+                            e_16 = _g.sent();
+                            return [3 /*break*/, 10];
+                        case 10:
+                            jobs_1_1 = jobs_1.next();
+                            return [3 /*break*/, 3];
+                        case 11: return [3 /*break*/, 14];
+                        case 12:
+                            e_17_1 = _g.sent();
+                            e_17 = { error: e_17_1 };
+                            return [3 /*break*/, 14];
+                        case 13:
+                            try {
+                                if (jobs_1_1 && !jobs_1_1.done && (_e = jobs_1.return)) _e.call(jobs_1);
+                            }
+                            finally { if (e_17) throw e_17.error; }
+                            return [7 /*endfinally*/];
+                        case 14:
+                            i = 0;
+                            _g.label = 15;
+                        case 15:
+                            _g.trys.push([15, 24, 25, 26]);
+                            adds_1 = __values(adds), adds_1_1 = adds_1.next();
+                            _g.label = 16;
+                        case 16:
+                            if (!!adds_1_1.done) return [3 /*break*/, 23];
+                            a = adds_1_1.value;
+                            say("Nouvelle recette " + ++i + " / " + adds.length + "\u2026");
+                            _g.label = 17;
+                        case 17:
+                            _g.trys.push([17, 21, , 22]);
+                            if (!a.pic) return [3 /*break*/, 19];
+                            return [4 /*yield*/, up(a.pic)];
+                        case 18:
+                            url = _g.sent();
+                            if (url)
+                                a.row.photo_url = url;
+                            _g.label = 19;
+                        case 19: return [4 /*yield*/, db.add("recipes", Object.assign({ family_id: db.store.familyId }, a.row))];
+                        case 20:
+                            _g.sent();
+                            added++;
+                            return [3 /*break*/, 22];
+                        case 21:
+                            e_18 = _g.sent();
+                            return [3 /*break*/, 22];
+                        case 22:
+                            adds_1_1 = adds_1.next();
+                            return [3 /*break*/, 16];
+                        case 23: return [3 /*break*/, 26];
+                        case 24:
+                            e_19_1 = _g.sent();
+                            e_19 = { error: e_19_1 };
+                            return [3 /*break*/, 26];
+                        case 25:
+                            try {
+                                if (adds_1_1 && !adds_1_1.done && (_f = adds_1.return)) _f.call(adds_1);
+                            }
+                            finally { if (e_19) throw e_19.error; }
+                            return [7 /*endfinally*/];
+                        case 26: return [2 /*return*/, { total: src.length, added: added, updated: updated, photos: photos, same: same0 }];
+                    }
+                });
+            });
+        }
+        function rtkDialog() {
+            var _this = this;
+            openModal("<h2 class=\"script\">Importer depuis MyRecipeBox</h2>\n    <p class=\"muted small\">Choisissez votre sauvegarde (fichier .rtk) export\u00E9e depuis l\u2019application. Vous pouvez recommencer apr\u00E8s chaque mise \u00E0 jour : les nouvelles recettes sont ajout\u00E9es, les recettes modifi\u00E9es sont mises \u00E0 jour, rien n\u2019est dupliqu\u00E9 ni supprim\u00E9. Les ingr\u00E9dients ne changent pas (seules l\u2019orthographe et les unit\u00E9s sont harmonis\u00E9es). Les favoris et notes faits ici sont conserv\u00E9s.</p>\n    <label class=\"btn primary filebtn\">Choisir le fichier .rtk<input type=\"file\" id=\"rtkFile\" hidden></label><p id=\"rtkMsg\" class=\"muted\"></p>\n    <div class=\"actions\"><button class=\"btn\" id=\"rtkX\">Fermer</button></div>");
+            var r = $("#dlgBody");
+            $("#rtkX", r).onclick = closeModal;
+            $("#rtkFile", r).onchange = function (e) { return __awaiter(_this, void 0, void 0, function () {
+                var f, msg, s, err_9;
+                return __generator(this, function (_d) {
+                    switch (_d.label) {
+                        case 0:
+                            f = e.target.files && e.target.files[0];
+                            if (!f)
+                                return [2 /*return*/];
+                            msg = $("#rtkMsg", r);
+                            _d.label = 1;
+                        case 1:
+                            _d.trys.push([1, 3, , 4]);
+                            return [4 /*yield*/, importRtk(f, function (t) {
+                                    msg.textContent = t;
+                                })];
+                        case 2:
+                            s = _d.sent();
+                            msg.innerHTML = esc(s.total + " recettes lues : " + s.added + " ajout\xE9e(s), " + s.updated + " mise(s) \xE0 jour, " + s.same + " inchang\xE9e(s), " + s.photos + " photo(s) ajout\xE9e(s).");
+                            toast("Import termin\xE9");
+                            return [3 /*break*/, 4];
+                        case 3:
+                            err_9 = _d.sent();
+                            msg.textContent = "Import impossible : " + (err_9.message || err_9);
+                            return [3 /*break*/, 4];
+                        case 4: return [2 /*return*/];
+                    }
+                });
+            }); };
+        }
+        return { importRtk: importRtk, rtkDialog: rtkDialog };
+    })();
     __m.drink = (function () {
         var norm = __m.util.norm;
         var CAVE_TEMP = 18;
@@ -2585,7 +3009,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                         case 0:
                             token = 0, idea = null;
                             load = function () { return __awaiter(_this, void 0, void 0, function () {
-                                var my, t, e_16;
+                                var my, t, e_20;
                                 return __generator(this, function (_d) {
                                     switch (_d.label) {
                                         case 0:
@@ -2612,10 +3036,10 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                             }
                                             return [3 /*break*/, 5];
                                         case 4:
-                                            e_16 = _d.sent();
-                                            console.error(e_16);
+                                            e_20 = _d.sent();
+                                            console.error(e_20);
                                             if (my === token)
-                                                openModal("<div class=\"ideabox\"><h2 class=\"script\">".concat(esc(title), "</h2><p class=\"muted\">Impossible de r\u00E9cup\u00E9rer une id\u00E9e pour le moment (").concat(esc(e_16.message), "). V\u00E9rifiez la connexion et r\u00E9essayez.</p>\n        <div class=\"formactions\"><span class=\"grow\"></span><button class=\"btn ghost\" data-close>Fermer</button><button class=\"btn primary\" data-again>R\u00E9essayer</button></div></div>"), { wide: true, onMount: bind });
+                                                openModal("<div class=\"ideabox\"><h2 class=\"script\">".concat(esc(title), "</h2><p class=\"muted\">Impossible de r\u00E9cup\u00E9rer une id\u00E9e pour le moment (").concat(esc(e_20.message), "). V\u00E9rifiez la connexion et r\u00E9essayez.</p>\n        <div class=\"formactions\"><span class=\"grow\"></span><button class=\"btn ghost\" data-close>Fermer</button><button class=\"btn primary\" data-again>R\u00E9essayer</button></div></div>"), { wide: true, onMount: bind });
                                             return [3 /*break*/, 5];
                                         case 5: return [2 /*return*/];
                                     }
@@ -2629,7 +3053,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                 (_a = root.querySelector("[data-close]")) == null ? void 0 : _a.addEventListener("click", closeModal);
                                 (_b = root.querySelector("[data-again]")) == null ? void 0 : _b.addEventListener("click", load);
                                 (_c = root.querySelector("[data-save]")) == null ? void 0 : _c.addEventListener("click", function (e) { return __awaiter(_this, void 0, void 0, function () {
-                                    var err_9;
+                                    var err_10;
                                     return __generator(this, function (_d) {
                                         switch (_d.label) {
                                             case 0:
@@ -2644,8 +3068,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                                 closeModal();
                                                 return [3 /*break*/, 4];
                                             case 3:
-                                                err_9 = _d.sent();
-                                                toast(err_9.message, "err");
+                                                err_10 = _d.sent();
+                                                toast(err_10.message, "err");
                                                 e.target.disabled = false;
                                                 return [3 /*break*/, 4];
                                             case 4: return [2 /*return*/];
@@ -2815,7 +3239,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             });
         }
         var pickField = function (o, names) {
-            var e_17, _d, e_18, _e;
+            var e_21, _d, e_22, _e;
             var _loop_3 = function (n) {
                 var k = Object.keys(o).find(function (h) { return h === n; });
                 if (k && o[k] !== "")
@@ -2829,12 +3253,12 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                         return state_1.value;
                 }
             }
-            catch (e_17_1) { e_17 = { error: e_17_1 }; }
+            catch (e_21_1) { e_21 = { error: e_21_1 }; }
             finally {
                 try {
                     if (names_1_1 && !names_1_1.done && (_d = names_1.return)) _d.call(names_1);
                 }
-                finally { if (e_17) throw e_17.error; }
+                finally { if (e_21) throw e_21.error; }
             }
             var _loop_4 = function (n) {
                 var k = Object.keys(o).find(function (h) { return h.indexOf(n) >= 0; });
@@ -2849,12 +3273,12 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                         return state_2.value;
                 }
             }
-            catch (e_18_1) { e_18 = { error: e_18_1 }; }
+            catch (e_22_1) { e_22 = { error: e_22_1 }; }
             finally {
                 try {
                     if (names_2_1 && !names_2_1.done && (_e = names_2.return)) _e.call(names_2);
                 }
-                finally { if (e_18) throw e_18.error; }
+                finally { if (e_22) throw e_22.error; }
             }
             return "";
         };
@@ -2926,7 +3350,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         var SLOT_ROW = function (b) { return b.location_kind === "cave" && b.slot; };
         var qtyOf = function (b) { return Number(b.quantity) || 1; };
         function planSync(rows0, existing, _d) {
-            var e_19, _e;
+            var e_23, _e;
             var _f = _d === void 0 ? {} : _d, _g = _f.cellarFile, cellarFile = _g === void 0 ? true : _g, _h = _f.freeSlots, freeSlots = _h === void 0 ? [] : _h;
             var rows = rows0;
             if (cellarFile) {
@@ -3064,12 +3488,12 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                     _loop_5(r);
                 }
             }
-            catch (e_19_1) { e_19 = { error: e_19_1 }; }
+            catch (e_23_1) { e_23 = { error: e_23_1 }; }
             finally {
                 try {
                     if (rows_2_1 && !rows_2_1.done && (_e = rows_2.return)) _e.call(rows_2);
                 }
-                finally { if (e_19) throw e_19.error; }
+                finally { if (e_23) throw e_23.error; }
             }
             if (cellarFile)
                 existing.forEach(function (b) {
@@ -3093,6 +3517,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         var winePairModal = __m.pairing.winePairModal;
         var _g = __m.ext, randomMeal = _g.randomMeal, randomCocktail = _g.randomCocktail, MEAL_CATS = _g.MEAL_CATS;
         var importRecipes = __m.seed.importRecipes;
+        var rtkDialog = __m.rtk.rtkDialog;
         var _h = __m.shopping, addIngredients = _h.addIngredients, harmonizeIngredients = _h.harmonizeIngredients;
         var CATEGORIES = ["Entr\xE9e", "Plat", "Dessert", "Accompagnement", "Ap\xE9ro", "Brunch", "Cocktail avec alcool", "Cocktail sans alcool"];
         var cat = "", query = "", favOnly = false;
@@ -3107,7 +3532,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         function html() {
             var mealCat = MEAL_CATS[cat] ? cat : "Plat";
             var imp = recipes().length === 0 ? "<div class=\"card glass accent\"><h3 class=\"script\">Premier d\u00E9marrage</h3><p>Votre sauvegarde MyRecipeBox (81 recettes avec photos) est pr\u00EAte \u00E0 \u00EAtre import\u00E9e.</p><button class=\"btn primary\" id=\"impRec\">Importer mes recettes</button></div>" : "";
-            return "".concat(imp, "<div class=\"bar wrapbar\">\n    <input type=\"search\" id=\"rq\" placeholder=\"Rechercher une recette ou un ingr\u00E9dient\u2026\" value=\"").concat(esc(query), "\">\n    <button class=\"btn\" id=\"ideaMeal\">Id\u00E9e de ").concat(mealCat.toLowerCase(), "</button>\n    <button class=\"btn\" id=\"searchMarm\">Chercher sur Marmiton</button><button class=\"btn\" id=\"ideaAlc\">Cocktail</button><button class=\"btn\" id=\"ideaNoAlc\">Sans alcool</button>\n    <button class=\"btn\" id=\"harmBtn\" title=\"\u00C9crire tous les ingr\u00E9dients de la m\u00EAme fa\u00E7on\">Harmoniser</button><button class=\"btn\" id=\"scanRec\">Scanner une recette</button><button class=\"btn primary\" id=\"addRec\">\uFF0B Recette</button></div>\n  <div class=\"chips\" id=\"rchips\"><button data-c=\"\" class=\"").concat(!cat && !favOnly ? "on" : "", "\">Toutes (").concat(recipes().length, ")</button><button data-fav class=\"").concat(favOnly ? "on" : "", "\">\u2665 Favorites</button>\n    ").concat(CATEGORIES.map(function (c) { return "<button data-c=\"".concat(esc(c), "\" class=\"").concat(cat === c ? "on" : "", "\">").concat(esc(c), "</button>"); }).join(""), "</div>\n  <div class=\"rgrid\" id=\"rgrid\">").concat(gridHTML(), "</div>");
+            return "".concat(imp, "<div class=\"bar wrapbar\">\n    <input type=\"search\" id=\"rq\" placeholder=\"Rechercher une recette ou un ingr\u00E9dient\u2026\" value=\"").concat(esc(query), "\">\n    <button class=\"btn\" id=\"ideaMeal\">Id\u00E9e de ").concat(mealCat.toLowerCase(), "</button>\n    <button class=\"btn\" id=\"searchMarm\">Chercher sur Marmiton</button><button class=\"btn\" id=\"ideaAlc\">Cocktail</button><button class=\"btn\" id=\"ideaNoAlc\">Sans alcool</button>\n    <button class=\"btn\" id=\"rtkBtn\" title=\"Importer ou mettre \u00E0 jour depuis MyRecipeBox\">Importer MyRecipeBox</button><button class=\"btn\" id=\"harmBtn\" title=\"\u00C9crire tous les ingr\u00E9dients de la m\u00EAme fa\u00E7on\">Harmoniser</button><button class=\"btn\" id=\"scanRec\">Scanner une recette</button><button class=\"btn primary\" id=\"addRec\">\uFF0B Recette</button></div>\n  <div class=\"chips\" id=\"rchips\"><button data-c=\"\" class=\"").concat(!cat && !favOnly ? "on" : "", "\">Toutes (").concat(recipes().length, ")</button><button data-fav class=\"").concat(favOnly ? "on" : "", "\">\u2665 Favorites</button>\n    ").concat(CATEGORIES.map(function (c) { return "<button data-c=\"".concat(esc(c), "\" class=\"").concat(cat === c ? "on" : "", "\">").concat(esc(c), "</button>"); }).join(""), "</div>\n  <div class=\"rgrid\" id=\"rgrid\">").concat(gridHTML(), "</div>");
         }
         function lines(t) {
             return String(t || "").split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
@@ -3285,9 +3710,10 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             };
             $("#addRec", root).onclick = function () { return editRecipe(); };
             $("#scanRec", root).onclick = function () { return editRecipe({}, { scan: true }); };
+            $("#rtkBtn", root).onclick = rtkDialog;
             $("#harmBtn", root).onclick = function () { return __awaiter(_this, void 0, void 0, function () {
-                var n, _d, _e, r, h, e_20_1;
-                var e_20, _f;
+                var n, _d, _e, r, h, e_24_1;
+                var e_24, _f;
                 return __generator(this, function (_g) {
                     switch (_g.label) {
                         case 0:
@@ -3312,14 +3738,14 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             return [3 /*break*/, 2];
                         case 5: return [3 /*break*/, 8];
                         case 6:
-                            e_20_1 = _g.sent();
-                            e_20 = { error: e_20_1 };
+                            e_24_1 = _g.sent();
+                            e_24 = { error: e_24_1 };
                             return [3 /*break*/, 8];
                         case 7:
                             try {
                                 if (_e && !_e.done && (_f = _d.return)) _f.call(_d);
                             }
-                            finally { if (e_20) throw e_20.error; }
+                            finally { if (e_24) throw e_24.error; }
                             return [7 /*endfinally*/];
                         case 8:
                             toast(n ? "".concat(n, " recette").concat(n > 1 ? "s" : "", " harmonis\u00E9e").concat(n > 1 ? "s" : "") : "Tous les ingr\xE9dients sont d\xE9j\xE0 harmonis\xE9s");
@@ -3337,7 +3763,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             var imp = $("#impRec", root);
             if (imp)
                 imp.onclick = function () { return __awaiter(_this, void 0, void 0, function () {
-                    var n, err_10;
+                    var n, err_11;
                     return __generator(this, function (_d) {
                         switch (_d.label) {
                             case 0:
@@ -3352,8 +3778,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                 toast("".concat(n, " recettes import\u00E9es"));
                                 return [3 /*break*/, 4];
                             case 3:
-                                err_10 = _d.sent();
-                                toast(err_10.message, "err");
+                                err_11 = _d.sent();
+                                toast(err_11.message, "err");
                                 imp.disabled = false;
                                 return [3 /*break*/, 4];
                             case 4: return [2 /*return*/];
@@ -3440,8 +3866,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         var words = function (t) { return norm(t).split(/[^a-z0-9]+/).filter(function (w) { return w.length > 2 && !/^(chateau|domaine|cuvee|vin|les|des|the|and|rouge|blanc|rose)$/.test(w); }); };
         function offLabel(b) {
             return __awaiter(this, void 0, void 0, function () {
-                var q, r, want, best, bestScore, _loop_7, _d, _e, p, e_21_1;
-                var e_21, _f;
+                var q, r, want, best, bestScore, _loop_7, _d, _e, p, e_25_1;
+                var e_25, _f;
                 return __generator(this, function (_g) {
                     switch (_g.label) {
                         case 0:
@@ -3483,14 +3909,14 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             return [3 /*break*/, 4];
                         case 6: return [3 /*break*/, 9];
                         case 7:
-                            e_21_1 = _g.sent();
-                            e_21 = { error: e_21_1 };
+                            e_25_1 = _g.sent();
+                            e_25 = { error: e_25_1 };
                             return [3 /*break*/, 9];
                         case 8:
                             try {
                                 if (_e && !_e.done && (_f = _d.return)) _f.call(_d);
                             }
-                            finally { if (e_21) throw e_21.error; }
+                            finally { if (e_25) throw e_25.error; }
                             return [7 /*endfinally*/];
                         case 9: return [2 /*return*/, best];
                     }
@@ -3521,7 +3947,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         }
         function labelFor(b) {
             return __awaiter(this, void 0, void 0, function () {
-                var why, _d, data, error, r, e_22, u, e_23, u, e_24;
+                var why, _d, data, error, r, e_26, u, e_27, u, e_28;
                 var _e;
                 return __generator(this, function (_f) {
                     switch (_f.label) {
@@ -3545,10 +3971,10 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             why = r.error;
                             return [3 /*break*/, 6];
                         case 5:
-                            e_22 = _f.sent();
-                            if (/not found|404|Failed to send|fetch|relay/i.test(e_22.message || ""))
+                            e_26 = _f.sent();
+                            if (/not found|404|Failed to send|fetch|relay/i.test(e_26.message || ""))
                                 fnMissing = true;
-                            why = fnMissing ? "fonction \xAB wine-labels \xBB non install\xE9e" : e_22.message || "erreur";
+                            why = fnMissing ? "fonction \xAB wine-labels \xBB non install\xE9e" : e_26.message || "erreur";
                             return [3 /*break*/, 6];
                         case 6:
                             _f.trys.push([6, 8, , 9]);
@@ -3560,8 +3986,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             why = why || "absente d\u2019Open Food Facts";
                             return [3 /*break*/, 9];
                         case 8:
-                            e_23 = _f.sent();
-                            why = why || e_23.message;
+                            e_27 = _f.sent();
+                            why = why || e_27.message;
                             return [3 /*break*/, 9];
                         case 9:
                             _f.trys.push([9, 11, , 12]);
@@ -3572,7 +3998,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                 return [2 /*return*/, { url: u }];
                             return [3 /*break*/, 12];
                         case 11:
-                            e_24 = _f.sent();
+                            e_28 = _f.sent();
                             return [3 /*break*/, 12];
                         case 12: return [2 /*return*/, { error: why || "introuvable" }];
                     }
@@ -3594,8 +4020,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     switch (_d.label) {
                                         case 0:
                                             _loop_8 = function () {
-                                                var b, r, _e, _f, same, e_25_1, e_26;
-                                                var e_25, _g;
+                                                var b, r, _e, _f, same, e_29_1, e_30;
+                                                var e_29, _g;
                                                 return __generator(this, function (_h) {
                                                     switch (_h.label) {
                                                         case 0:
@@ -3614,7 +4040,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                                             _h.label = 3;
                                                         case 3:
                                                             _h.trys.push([3, 8, 9, 10]);
-                                                            _e = (e_25 = void 0, __values(items().filter(function (x) { return !x.photo_url && labelQuery(x) === labelQuery(b); }))), _f = _e.next();
+                                                            _e = (e_29 = void 0, __values(items().filter(function (x) { return !x.photo_url && labelQuery(x) === labelQuery(b); }))), _f = _e.next();
                                                             _h.label = 4;
                                                         case 4:
                                                             if (!!_f.done) return [3 /*break*/, 7];
@@ -3628,21 +4054,21 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                                             return [3 /*break*/, 4];
                                                         case 7: return [3 /*break*/, 10];
                                                         case 8:
-                                                            e_25_1 = _h.sent();
-                                                            e_25 = { error: e_25_1 };
+                                                            e_29_1 = _h.sent();
+                                                            e_29 = { error: e_29_1 };
                                                             return [3 /*break*/, 10];
                                                         case 9:
                                                             try {
                                                                 if (_f && !_f.done && (_g = _e.return)) _g.call(_e);
                                                             }
-                                                            finally { if (e_25) throw e_25.error; }
+                                                            finally { if (e_29) throw e_29.error; }
                                                             return [7 /*endfinally*/];
                                                         case 10:
                                                             done++;
                                                             return [3 /*break*/, 12];
                                                         case 11:
-                                                            e_26 = _h.sent();
-                                                            fails.push({ b: b, error: e_26.message || "erreur" });
+                                                            e_30 = _h.sent();
+                                                            fails.push({ b: b, error: e_30.message || "erreur" });
                                                             return [3 /*break*/, 12];
                                                         case 12:
                                                             onProgress && onProgress(done, fails.length);
@@ -3981,8 +4407,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                     var out = $("#vivOut", root), apply = $("#vivApply", root);
                     var wh = function (b) { return b.slot ? slotInfo(b.slot) : b.location_kind === "cave" ? "cave, \xE0 placer" : KIND_LABEL[b.location_kind] || ""; };
                     var compute = function () { return __awaiter(_this, void 0, void 0, function () {
-                        var msgs, useSlots, taken, free, n, files_1, files_1_1, f, csv, rows, cellarFile, _d, base, p, e_27_1, det, err_11;
-                        var e_27, _e;
+                        var msgs, useSlots, taken, free, n, files_1, files_1_1, f, csv, rows, cellarFile, _d, base, p, e_31_1, det, err_12;
+                        var e_31, _e;
                         return __generator(this, function (_f) {
                             switch (_f.label) {
                                 case 0:
@@ -4035,14 +4461,14 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     return [3 /*break*/, 3];
                                 case 6: return [3 /*break*/, 9];
                                 case 7:
-                                    e_27_1 = _f.sent();
-                                    e_27 = { error: e_27_1 };
+                                    e_31_1 = _f.sent();
+                                    e_31 = { error: e_31_1 };
                                     return [3 /*break*/, 9];
                                 case 8:
                                     try {
                                         if (files_1_1 && !files_1_1.done && (_e = files_1.return)) _e.call(files_1);
                                     }
-                                    finally { if (e_27) throw e_27.error; }
+                                    finally { if (e_31) throw e_31.error; }
                                     return [7 /*endfinally*/];
                                 case 9:
                                     det = function (t, arr, fn) { return arr.length ? "<details><summary>".concat(t, " (").concat(arr.length, ")</summary><ul>").concat(arr.map(function (x) { return "<li>".concat(fn(x), "</li>"); }).join(""), "</ul></details>") : ""; };
@@ -4050,8 +4476,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     apply.disabled = !(plan.add.length || plan.update.length || plan.remove.length && $("#vivRemove", root).checked);
                                     return [3 /*break*/, 11];
                                 case 10:
-                                    err_11 = _f.sent();
-                                    out.textContent = "Erreur : " + err_11.message;
+                                    err_12 = _f.sent();
+                                    out.textContent = "Erreur : " + err_12.message;
                                     return [3 /*break*/, 11];
                                 case 11: return [2 /*return*/];
                             }
@@ -4068,8 +4494,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             apply.disabled = !(plan.add.length || plan.update.length || plan.remove.length && $("#vivRemove", root).checked);
                     };
                     apply.onclick = function (e) { return __awaiter(_this, void 0, void 0, function () {
-                        var doRemove, _d, _e, u, e_28_1, removed, del, _f, _g, x, e_29_1, err_12;
-                        var e_28, _h, e_29, _j;
+                        var doRemove, _d, _e, u, e_32_1, removed, del, _f, _g, x, e_33_1, err_13;
+                        var e_32, _h, e_33, _j;
                         return __generator(this, function (_k) {
                             switch (_k.label) {
                                 case 0:
@@ -4104,14 +4530,14 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     return [3 /*break*/, 4];
                                 case 7: return [3 /*break*/, 10];
                                 case 8:
-                                    e_28_1 = _k.sent();
-                                    e_28 = { error: e_28_1 };
+                                    e_32_1 = _k.sent();
+                                    e_32 = { error: e_32_1 };
                                     return [3 /*break*/, 10];
                                 case 9:
                                     try {
                                         if (_e && !_e.done && (_h = _d.return)) _h.call(_d);
                                     }
-                                    finally { if (e_28) throw e_28.error; }
+                                    finally { if (e_32) throw e_32.error; }
                                     return [7 /*endfinally*/];
                                 case 10:
                                     removed = 0;
@@ -4135,14 +4561,14 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     return [3 /*break*/, 12];
                                 case 15: return [3 /*break*/, 18];
                                 case 16:
-                                    e_29_1 = _k.sent();
-                                    e_29 = { error: e_29_1 };
+                                    e_33_1 = _k.sent();
+                                    e_33 = { error: e_33_1 };
                                     return [3 /*break*/, 18];
                                 case 17:
                                     try {
                                         if (_g && !_g.done && (_j = _f.return)) _j.call(_f);
                                     }
-                                    finally { if (e_29) throw e_29.error; }
+                                    finally { if (e_33) throw e_33.error; }
                                     return [7 /*endfinally*/];
                                 case 18:
                                     if (!del.length) return [3 /*break*/, 20];
@@ -4156,8 +4582,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     closeModal();
                                     return [3 /*break*/, 22];
                                 case 21:
-                                    err_12 = _k.sent();
-                                    toast(err_12.message, "err");
+                                    err_13 = _k.sent();
+                                    toast(err_13.message, "err");
                                     e.target.disabled = false;
                                     return [3 /*break*/, 22];
                                 case 22: return [2 /*return*/];
@@ -4190,7 +4616,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                     $("#onlyMissing", root).onchange = function (e) { return $$(".prow2", root).forEach(function (r) { return r.classList.toggle("hidden", e.target.checked && r.dataset.has === "1"); }); };
                     $("#vivPrices", root).onclick = function (e) { return __awaiter(_this, void 0, void 0, function () {
                         var btn, st, only, todo, ok, fail, last, src, i, part, _d, data, error, _loop_9, _e, _f, r, x_6, cnt_1;
-                        var e_30, _g;
+                        var e_34, _g;
                         return __generator(this, function (_h) {
                             switch (_h.label) {
                                 case 0:
@@ -4235,17 +4661,17 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                         }
                                     };
                                     try {
-                                        for (_e = (e_30 = void 0, __values(data && data.results || [])), _f = _e.next(); !_f.done; _f = _e.next()) {
+                                        for (_e = (e_34 = void 0, __values(data && data.results || [])), _f = _e.next(); !_f.done; _f = _e.next()) {
                                             r = _f.value;
                                             _loop_9(r);
                                         }
                                     }
-                                    catch (e_30_1) { e_30 = { error: e_30_1 }; }
+                                    catch (e_34_1) { e_34 = { error: e_34_1 }; }
                                     finally {
                                         try {
                                             if (_f && !_f.done && (_g = _e.return)) _g.call(_e);
                                         }
-                                        finally { if (e_30) throw e_30.error; }
+                                        finally { if (e_34) throw e_34.error; }
                                     }
                                     return [3 /*break*/, 5];
                                 case 4:
@@ -4278,8 +4704,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                         });
                     }); };
                     $("#savePrices", root).onclick = function (e) { return __awaiter(_this, void 0, void 0, function () {
-                        var n, _d, _e, inp, g, val, _f, _g, id, e_31_1, e_32_1, err_13;
-                        var e_32, _h, e_31, _j;
+                        var n, _d, _e, inp, g, val, _f, _g, id, e_35_1, e_36_1, err_14;
+                        var e_36, _h, e_35, _j;
                         return __generator(this, function (_k) {
                             switch (_k.label) {
                                 case 0:
@@ -4302,7 +4728,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     _k.label = 4;
                                 case 4:
                                     _k.trys.push([4, 9, 10, 11]);
-                                    _f = (e_31 = void 0, __values(g.ids)), _g = _f.next();
+                                    _f = (e_35 = void 0, __values(g.ids)), _g = _f.next();
                                     _k.label = 5;
                                 case 5:
                                     if (!!_g.done) return [3 /*break*/, 8];
@@ -4316,14 +4742,14 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     return [3 /*break*/, 5];
                                 case 8: return [3 /*break*/, 11];
                                 case 9:
-                                    e_31_1 = _k.sent();
-                                    e_31 = { error: e_31_1 };
+                                    e_35_1 = _k.sent();
+                                    e_35 = { error: e_35_1 };
                                     return [3 /*break*/, 11];
                                 case 10:
                                     try {
                                         if (_g && !_g.done && (_j = _f.return)) _j.call(_f);
                                     }
-                                    finally { if (e_31) throw e_31.error; }
+                                    finally { if (e_35) throw e_35.error; }
                                     return [7 /*endfinally*/];
                                 case 11:
                                     n++;
@@ -4333,22 +4759,22 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     return [3 /*break*/, 3];
                                 case 13: return [3 /*break*/, 16];
                                 case 14:
-                                    e_32_1 = _k.sent();
-                                    e_32 = { error: e_32_1 };
+                                    e_36_1 = _k.sent();
+                                    e_36 = { error: e_36_1 };
                                     return [3 /*break*/, 16];
                                 case 15:
                                     try {
                                         if (_e && !_e.done && (_h = _d.return)) _h.call(_d);
                                     }
-                                    finally { if (e_32) throw e_32.error; }
+                                    finally { if (e_36) throw e_36.error; }
                                     return [7 /*endfinally*/];
                                 case 16:
                                     closeModal();
                                     toast(n ? "".concat(n, " prix enregistr\u00E9").concat(n > 1 ? "s" : "", " \u2014 synchronis\u00E9") : "Aucun changement");
                                     return [3 /*break*/, 18];
                                 case 17:
-                                    err_13 = _k.sent();
-                                    toast(err_13.message, "err");
+                                    err_14 = _k.sent();
+                                    toast(err_14.message, "err");
                                     e.target.disabled = false;
                                     return [3 /*break*/, 18];
                                 case 18: return [2 /*return*/];
@@ -4423,7 +4849,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             var imp = $("#impCellar", root);
             if (imp)
                 imp.onclick = function () { return __awaiter(_this, void 0, void 0, function () {
-                    var n, e_33;
+                    var n, e_37;
                     return __generator(this, function (_d) {
                         switch (_d.label) {
                             case 0:
@@ -4438,8 +4864,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                 toast("".concat(n, " lignes import\u00E9es"));
                                 return [3 /*break*/, 4];
                             case 3:
-                                e_33 = _d.sent();
-                                toast(e_33.message, "err");
+                                e_37 = _d.sent();
+                                toast(e_37.message, "err");
                                 imp.disabled = false;
                                 return [3 /*break*/, 4];
                             case 4: return [2 /*return*/];
@@ -4570,8 +4996,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         };
         function buildProposal(withWeb) {
             return __awaiter(this, void 0, void 0, function () {
-                var _d, recent, soups, dinners, lunches, used, out, winter, soup, _e, _f, d, _g, _h, type, date, dow, pool, r, pref_1, rank_1, soir, midi, targets, i, err_14;
-                var e_34, _j, e_35, _k;
+                var _d, recent, soups, dinners, lunches, used, out, winter, soup, _e, _f, d, _g, _h, type, date, dow, pool, r, pref_1, rank_1, soir, midi, targets, i, err_15;
+                var e_38, _j, e_39, _k;
                 return __generator(this, function (_l) {
                     switch (_l.label) {
                         case 0:
@@ -4583,7 +5009,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                 for (_e = __values(weekDays(weekStart)), _f = _e.next(); !_f.done; _f = _e.next()) {
                                     d = _f.value;
                                     try {
-                                        for (_g = (e_35 = void 0, __values(typesOf(d))), _h = _g.next(); !_h.done; _h = _g.next()) {
+                                        for (_g = (e_39 = void 0, __values(typesOf(d))), _h = _g.next(); !_h.done; _h = _g.next()) {
                                             type = _h.value;
                                             date = ymd(d), dow = d.getDay();
                                             if (type === "soir" && SECOND_EVENING.includes(dow))
@@ -4599,21 +5025,21 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                             out.push(fromRecipe(date, type, r, type === "soir" && dow !== 6 ? 6 : 3));
                                         }
                                     }
-                                    catch (e_35_1) { e_35 = { error: e_35_1 }; }
+                                    catch (e_39_1) { e_39 = { error: e_39_1 }; }
                                     finally {
                                         try {
                                             if (_h && !_h.done && (_k = _g.return)) _k.call(_g);
                                         }
-                                        finally { if (e_35) throw e_35.error; }
+                                        finally { if (e_39) throw e_39.error; }
                                     }
                                 }
                             }
-                            catch (e_34_1) { e_34 = { error: e_34_1 }; }
+                            catch (e_38_1) { e_38 = { error: e_38_1 }; }
                             finally {
                                 try {
                                     if (_f && !_f.done && (_j = _e.return)) _j.call(_e);
                                 }
-                                finally { if (e_34) throw e_34.error; }
+                                finally { if (e_38) throw e_38.error; }
                             }
                             webError = "";
                             if (!(withWeb > 0)) return [3 /*break*/, 6];
@@ -4633,9 +5059,9 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             _l.sent();
                             return [3 /*break*/, 5];
                         case 4:
-                            err_14 = _l.sent();
-                            console.warn(err_14);
-                            webError = err_14.message || String(err_14);
+                            err_15 = _l.sent();
+                            console.warn(err_15);
+                            webError = err_15.message || String(err_15);
                             return [3 /*break*/, 6];
                         case 5:
                             i++;
@@ -4645,7 +5071,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 });
             });
         }
-        function setWeb(e_36) {
+        function setWeb(e_40) {
             return __awaiter(this, arguments, void 0, function (e, list) {
                 var skip, idea, k, cand, _d;
                 if (list === void 0) { list = prop; }
@@ -4713,7 +5139,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                     };
                     $("#pAgain", root).onclick = showProposal;
                     root.onclick = function (e) { return __awaiter(_this, void 0, void 0, function () {
-                        var rr, dr, en, _d, recent, dinners, lunches, used, r, err_15;
+                        var rr, dr, en, _d, recent, dinners, lunches, used, r, err_16;
                         return __generator(this, function (_e) {
                             switch (_e.label) {
                                 case 0:
@@ -4743,8 +5169,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     _e.label = 4;
                                 case 4: return [3 /*break*/, 6];
                                 case 5:
-                                    err_15 = _e.sent();
-                                    toast(err_15.message, "err");
+                                    err_16 = _e.sent();
+                                    toast(err_16.message, "err");
                                     return [3 /*break*/, 6];
                                 case 6:
                                     paintProposal();
@@ -4753,7 +5179,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                         });
                     }); };
                     $("#pOk", root).onclick = function (ev) { return __awaiter(_this, void 0, void 0, function () {
-                        var err_16;
+                        var err_17;
                         return __generator(this, function (_d) {
                             switch (_d.label) {
                                 case 0:
@@ -4766,8 +5192,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     _d.sent();
                                     return [3 /*break*/, 4];
                                 case 3:
-                                    err_16 = _d.sent();
-                                    toast(err_16.message, "err");
+                                    err_17 = _d.sent();
+                                    toast(err_17.message, "err");
                                     ev.target.disabled = false;
                                     return [3 /*break*/, 4];
                                 case 4: return [2 /*return*/];
@@ -4779,8 +5205,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         }
         function validateProposal(overwrite, shop) {
             return __awaiter(this, void 0, void 0, function () {
-                var added, ingredients, rows, prop_1, prop_1_1, e, ex, recipe, _d, e_36_1;
-                var e_36, _e;
+                var added, ingredients, rows, prop_1, prop_1_1, e, ex, recipe, _d, e_40_1;
+                var e_40, _e;
                 return __generator(this, function (_f) {
                     switch (_f.label) {
                         case 0:
@@ -4824,14 +5250,14 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             return [3 /*break*/, 2];
                         case 9: return [3 /*break*/, 12];
                         case 10:
-                            e_36_1 = _f.sent();
-                            e_36 = { error: e_36_1 };
+                            e_40_1 = _f.sent();
+                            e_40 = { error: e_40_1 };
                             return [3 /*break*/, 12];
                         case 11:
                             try {
                                 if (prop_1_1 && !prop_1_1.done && (_e = prop_1.return)) _e.call(prop_1);
                             }
-                            finally { if (e_36) throw e_36.error; }
+                            finally { if (e_40) throw e_40.error; }
                             return [7 /*endfinally*/];
                         case 12: return [4 /*yield*/, db.addMany("meal_plans", rows)];
                         case 13:
@@ -4847,7 +5273,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             var _this = this;
             $("#toList", root).onclick = function () { return go("courses"); };
             $("#clearPlan", root).onclick = function () { return __awaiter(_this, void 0, void 0, function () {
-                var all, err_17;
+                var all, err_18;
                 return __generator(this, function (_d) {
                     switch (_d.label) {
                         case 0:
@@ -4865,8 +5291,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             toast("Planning vid\xE9");
                             return [3 /*break*/, 4];
                         case 3:
-                            err_17 = _d.sent();
-                            toast(err_17.message, "err");
+                            err_18 = _d.sent();
+                            toast(err_18.message, "err");
                             return [3 /*break*/, 4];
                         case 4: return [2 /*return*/];
                     }
@@ -4886,8 +5312,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             };
             $$("[data-propose]", root).forEach(function (b) { return b.onclick = function () { return showProposal(); }; });
             $("#weekShop", root).onclick = function () { return __awaiter(_this, void 0, void 0, function () {
-                var n, ids, ids_1, ids_1_1, id, r, _d, e_37_1;
-                var e_37, _e;
+                var n, ids, ids_1, ids_1_1, id, r, _d, e_41_1;
+                var e_41, _e;
                 return __generator(this, function (_f) {
                     switch (_f.label) {
                         case 0:
@@ -4913,14 +5339,14 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             return [3 /*break*/, 2];
                         case 5: return [3 /*break*/, 8];
                         case 6:
-                            e_37_1 = _f.sent();
-                            e_37 = { error: e_37_1 };
+                            e_41_1 = _f.sent();
+                            e_41 = { error: e_41_1 };
                             return [3 /*break*/, 8];
                         case 7:
                             try {
                                 if (ids_1_1 && !ids_1_1.done && (_e = ids_1.return)) _e.call(ids_1);
                             }
-                            finally { if (e_37) throw e_37.error; }
+                            finally { if (e_41) throw e_41.error; }
                             return [7 /*endfinally*/];
                         case 8:
                             toast(ids.size ? "".concat(n, " ingr\u00E9dient").concat(n > 1 ? "s" : "", " ajout\u00E9").concat(n > 1 ? "s" : "", " \u00E0 la liste de courses") : "Aucune recette planifi\xE9e cette semaine");
@@ -4962,8 +5388,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 });
             }
             root.onclick = function (e) { return __awaiter(_this, void 0, void 0, function () {
-                var c, it, x, r, t, _d, _e, i, e_38_1;
-                var e_38, _f;
+                var c, it, x, r, t, _d, _e, i, e_42_1;
+                var e_42, _f;
                 return __generator(this, function (_g) {
                     switch (_g.label) {
                         case 0:
@@ -5015,14 +5441,14 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             return [3 /*break*/, 7];
                         case 10: return [3 /*break*/, 13];
                         case 11:
-                            e_38_1 = _g.sent();
-                            e_38 = { error: e_38_1 };
+                            e_42_1 = _g.sent();
+                            e_42 = { error: e_42_1 };
                             return [3 /*break*/, 13];
                         case 12:
                             try {
                                 if (_e && !_e.done && (_f = _d.return)) _f.call(_d);
                             }
-                            finally { if (e_38) throw e_38.error; }
+                            finally { if (e_42) throw e_42.error; }
                             return [7 /*endfinally*/];
                         case 13: return [2 /*return*/];
                     }
@@ -5080,7 +5506,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         };
         function addCalendar(name, url) {
             return __awaiter(this, void 0, void 0, function () {
-                var u, n, color, row, e_39, l, c;
+                var u, n, color, row, e_43, l, c;
                 return __generator(this, function (_d) {
                     switch (_d.label) {
                         case 0:
@@ -5093,7 +5519,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             row = _d.sent();
                             return [2 /*return*/, { id: row.id, name: name, url: u, color: color }];
                         case 3:
-                            e_39 = _d.sent();
+                            e_43 = _d.sent();
                             l = jget(CAL_KEY) || [];
                             c = { id: "c" + Date.now().toString(36), name: name, url: u, color: color };
                             l.push(c);
@@ -5106,7 +5532,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         }
         function removeCalendar(id) {
             return __awaiter(this, void 0, void 0, function () {
-                var e_40, d;
+                var e_44, d;
                 return __generator(this, function (_d) {
                     switch (_d.label) {
                         case 0:
@@ -5120,7 +5546,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             _d.sent();
                             return [3 /*break*/, 4];
                         case 3:
-                            e_40 = _d.sent();
+                            e_44 = _d.sent();
                             return [3 /*break*/, 4];
                         case 4:
                             d = jget(DATA_KEY) || {};
@@ -5134,8 +5560,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         var migrated = false;
         function migrateLocal() {
             return __awaiter(this, void 0, void 0, function () {
-                var loc, have, keep, loc_1, loc_1_1, c, e_41, e_42_1;
-                var e_42, _d;
+                var loc, have, keep, loc_1, loc_1_1, c, e_45, e_46_1;
+                var e_46, _d;
                 return __generator(this, function (_e) {
                     switch (_e.label) {
                         case 0:
@@ -5168,7 +5594,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             _e.sent();
                             return [3 /*break*/, 6];
                         case 5:
-                            e_41 = _e.sent();
+                            e_45 = _e.sent();
                             keep.push(c);
                             return [3 /*break*/, 6];
                         case 6:
@@ -5176,14 +5602,14 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             return [3 /*break*/, 2];
                         case 7: return [3 /*break*/, 10];
                         case 8:
-                            e_42_1 = _e.sent();
-                            e_42 = { error: e_42_1 };
+                            e_46_1 = _e.sent();
+                            e_46 = { error: e_46_1 };
                             return [3 /*break*/, 10];
                         case 9:
                             try {
                                 if (loc_1_1 && !loc_1_1.done && (_d = loc_1.return)) _d.call(loc_1);
                             }
-                            finally { if (e_42) throw e_42.error; }
+                            finally { if (e_46) throw e_46.error; }
                             return [7 /*endfinally*/];
                         case 10:
                             jset(CAL_KEY, keep);
@@ -5348,7 +5774,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         }
         function fetchText(url) {
             return __awaiter(this, void 0, void 0, function () {
-                var to, r, t, e_43, sb, _d, data, error;
+                var to, r, t, e_47, sb, _d, data, error;
                 return __generator(this, function (_e) {
                     switch (_e.label) {
                         case 0:
@@ -5368,7 +5794,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             _e.label = 4;
                         case 4: return [3 /*break*/, 6];
                         case 5:
-                            e_43 = _e.sent();
+                            e_47 = _e.sent();
                             return [3 /*break*/, 6];
                         case 6:
                             sb = db.store.sb;
@@ -5386,8 +5812,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         }
         function refreshAll(force) {
             return __awaiter(this, void 0, void 0, function () {
-                var list, data, changed, list_1, list_1_1, c, old, text, evs, err_18, e_44_1;
-                var e_44, _d;
+                var list, data, changed, list_1, list_1_1, c, old, text, evs, err_19, e_48_1;
+                var e_48, _d;
                 return __generator(this, function (_e) {
                     switch (_e.label) {
                         case 0: return [4 /*yield*/, migrateLocal()];
@@ -5416,8 +5842,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             changed = true;
                             return [3 /*break*/, 7];
                         case 6:
-                            err_18 = _e.sent();
-                            data[c.id] = { at: Date.now(), events: old ? old.events : [], error: err_18.message };
+                            err_19 = _e.sent();
+                            data[c.id] = { at: Date.now(), events: old ? old.events : [], error: err_19.message };
                             changed = true;
                             return [3 /*break*/, 7];
                         case 7:
@@ -5425,14 +5851,14 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             return [3 /*break*/, 3];
                         case 8: return [3 /*break*/, 11];
                         case 9:
-                            e_44_1 = _e.sent();
-                            e_44 = { error: e_44_1 };
+                            e_48_1 = _e.sent();
+                            e_48 = { error: e_48_1 };
                             return [3 /*break*/, 11];
                         case 10:
                             try {
                                 if (list_1_1 && !list_1_1.done && (_d = list_1.return)) _d.call(list_1);
                             }
-                            finally { if (e_44) throw e_44.error; }
+                            finally { if (e_48) throw e_48.error; }
                             return [7 /*endfinally*/];
                         case 11:
                             jset(DATA_KEY, data);
@@ -5590,9 +6016,48 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 });
             });
         }
+        var liveItems = [], liveAt = 0;
+        var URGENT = /(urgent|en direct|\bdirect\b|alerte|flash|dernière minute|breaking|attentat|séisme|tempête|vigilance)/i;
+        var ageMin = function (d) {
+            var m = String(d || "").match(/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/);
+            return m ? (Date.now() - Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])) / 6e4 : 99999;
+        };
+        var isUrgent = function (i) { return URGENT.test(i.title + " " + (i.text || "")) && ageMin(i.date) <= 240; };
+        var liveCache = function () { return liveItems; };
+        function live(force) {
+            return __awaiter(this, void 0, void 0, function () {
+                var l, e_49, c;
+                return __generator(this, function (_d) {
+                    switch (_d.label) {
+                        case 0:
+                            if (!force && liveItems.length && Date.now() - liveAt < 4 * 60 * 1e3)
+                                return [2 /*return*/, liveItems];
+                            _d.label = 1;
+                        case 1:
+                            _d.trys.push([1, 3, , 4]);
+                            return [4 /*yield*/, getFeed(FEEDS["\xC0 la une"][0])];
+                        case 2:
+                            l = _d.sent();
+                            if (l.length) {
+                                liveItems = l.slice(0, 10);
+                                liveAt = Date.now();
+                            }
+                            return [3 /*break*/, 4];
+                        case 3:
+                            e_49 = _d.sent();
+                            if (!liveItems.length) {
+                                c = read();
+                                liveItems = c && c.sections && c.sections["\xC0 la une"] || [];
+                            }
+                            return [3 /*break*/, 4];
+                        case 4: return [2 /*return*/, liveItems];
+                    }
+                });
+            });
+        }
         function refresh(force) {
             return __awaiter(this, void 0, void 0, function () {
-                var now, c, _d, e_45;
+                var now, c, _d, e_50;
                 var _e;
                 return __generator(this, function (_f) {
                     switch (_f.label) {
@@ -5612,8 +6077,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             _d.apply(void 0, [(_e.sections = _f.sent(), _e)]);
                             return [2 /*return*/, true];
                         case 3:
-                            e_45 = _f.sent();
-                            error = e_45.message || "erreur";
+                            e_50 = _f.sent();
+                            error = e_50.message || "erreur";
                             return [2 /*return*/, false];
                         case 4:
                             loading = false;
@@ -5889,7 +6354,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 }; });
             }
         };
-        return { slotOf: slotOf, read: read, refresh: refresh, stopReading: stopReading, radioCard: radioCard, bindRadio: bindRadio, news: news };
+        return { slotOf: slotOf, read: read, isUrgent: isUrgent, liveCache: liveCache, live: live, refresh: refresh, stopReading: stopReading, radioCard: radioCard, bindRadio: bindRadio, news: news };
     })();
     __m.mp3 = (function () {
         var _d = __m.util, $ = _d.$, $$ = _d.$$, esc = _d.esc, toast = _d.toast;
@@ -6022,7 +6487,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 playAt(i < 0 ? 0 : i);
             }; });
             $$("[data-td]", box).forEach(function (b) { return b.onclick = function () { return __awaiter(_this, void 0, void 0, function () {
-                var x, e_46;
+                var x, e_51;
                 return __generator(this, function (_d) {
                     switch (_d.label) {
                         case 0:
@@ -6046,8 +6511,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             rerender();
                             return [3 /*break*/, 4];
                         case 3:
-                            e_46 = _d.sent();
-                            toast(e_46.message || String(e_46), "err");
+                            e_51 = _d.sent();
+                            toast(e_51.message || String(e_51), "err");
                             return [3 /*break*/, 4];
                         case 4: return [2 /*return*/];
                     }
@@ -6113,7 +6578,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             seek.ontouchend = function () { return setTimeout(go, 0); };
             seek.onmouseup = go;
             $("#mp3files", box).onchange = function (e) { return __awaiter(_this, void 0, void 0, function () {
-                var files, alb, ok, fail, i, ext, mime, path, error, url, err_19;
+                var files, alb, ok, fail, i, ext, mime, path, error, url, err_20;
                 return __generator(this, function (_d) {
                     switch (_d.label) {
                         case 0:
@@ -6145,8 +6610,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             ok++;
                             return [3 /*break*/, 6];
                         case 5:
-                            err_19 = _d.sent();
-                            fail = err_19.message || String(err_19);
+                            err_20 = _d.sent();
+                            fail = err_20.message || String(err_20);
                             return [3 /*break*/, 6];
                         case 6:
                             i++;
@@ -6283,7 +6748,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         function bindCard(root, rerender) {
             var _this = this;
             $$("[data-rdone]", root).forEach(function (b) { return b.onclick = function (e) { return __awaiter(_this, void 0, void 0, function () {
-                var err_20;
+                var err_21;
                 return __generator(this, function (_d) {
                     switch (_d.label) {
                         case 0:
@@ -6297,8 +6762,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             rerender();
                             return [3 /*break*/, 4];
                         case 3:
-                            err_20 = _d.sent();
-                            toast(err_20.message, "err");
+                            err_21 = _d.sent();
+                            toast(err_21.message, "err");
                             return [3 /*break*/, 4];
                         case 4: return [2 /*return*/];
                     }
@@ -6325,7 +6790,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             });
                         }); };
                     $("#remForm", root).onsubmit = function (e) { return __awaiter(_this, void 0, void 0, function () {
-                        var f, row, err_21;
+                        var f, row, err_22;
                         return __generator(this, function (_d) {
                             switch (_d.label) {
                                 case 0:
@@ -6349,8 +6814,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     rerender();
                                     return [3 /*break*/, 7];
                                 case 6:
-                                    err_21 = _d.sent();
-                                    toast(/family_reminders|relation|schema/i.test(err_21.message) ? "Ex\xE9cutez 006_calendars_reminders.sql dans Supabase" : err_21.message, "err");
+                                    err_22 = _d.sent();
+                                    toast(/family_reminders|relation|schema/i.test(err_22.message) ? "Ex\xE9cutez 006_calendars_reminders.sql dans Supabase" : err_22.message, "err");
                                     return [3 /*break*/, 7];
                                 case 7: return [2 /*return*/];
                             }
@@ -6407,7 +6872,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         }
         function parseLines(text) {
             return String(text).split(/\r?\n/).map(function (l) { return l.replace(/^[\s\-•*·–]+/, "").trim(); }).filter(Boolean).map(function (l) {
-                var e_47, _d;
+                var e_52, _d;
                 var p = l.split(/\s*[;|\t]\s*/), o = { title: p[0] };
                 try {
                     for (var _e = __values(p.slice(1)), _f = _e.next(); !_f.done; _f = _e.next()) {
@@ -6423,12 +6888,12 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             o.time = ("0" + m[1]).slice(-2) + ":" + (m[2] || "00");
                     }
                 }
-                catch (e_47_1) { e_47 = { error: e_47_1 }; }
+                catch (e_52_1) { e_52 = { error: e_52_1 }; }
                 finally {
                     try {
                         if (_f && !_f.done && (_d = _e.return)) _d.call(_e);
                     }
-                    finally { if (e_47) throw e_47.error; }
+                    finally { if (e_52) throw e_52.error; }
                 }
                 return o;
             });
@@ -6471,7 +6936,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                         fr.readAsText(f);
                     };
                     $("#remUrl", r).onsubmit = function (e) { return __awaiter(_this, void 0, void 0, function () {
-                        var u, _d, _e, err_22;
+                        var u, _d, _e, err_23;
                         return __generator(this, function (_f) {
                             switch (_f.label) {
                                 case 0:
@@ -6491,15 +6956,15 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     _f.sent();
                                     return [3 /*break*/, 5];
                                 case 4:
-                                    err_22 = _f.sent();
-                                    toast(err_22.message, "err");
+                                    err_23 = _f.sent();
+                                    toast(err_23.message, "err");
                                     return [3 /*break*/, 5];
                                 case 5: return [2 /*return*/];
                             }
                         });
                     }); };
                     $("#remText", r).onsubmit = function (e) { return __awaiter(_this, void 0, void 0, function () {
-                        var err_23;
+                        var err_24;
                         return __generator(this, function (_d) {
                             switch (_d.label) {
                                 case 0:
@@ -6512,8 +6977,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                     _d.sent();
                                     return [3 /*break*/, 4];
                                 case 3:
-                                    err_23 = _d.sent();
-                                    toast(err_23.message, "err");
+                                    err_24 = _d.sent();
+                                    toast(err_24.message, "err");
                                     return [3 /*break*/, 4];
                                 case 4: return [2 /*return*/];
                             }
@@ -6535,7 +7000,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 $("#remImp", root).onclick = function () { return importDialog(rerender); };
                 $$("[data-redit]", root).forEach(function (b) { return b.onclick = function () { return editor(rows().find(function (x) { return x.id === b.dataset.redit; }), rerender); }; });
                 $$("[data-rdone]", root).forEach(function (b) { return b.onclick = function () { return __awaiter(_this, void 0, void 0, function () {
-                    var r, err_24;
+                    var r, err_25;
                     return __generator(this, function (_d) {
                         switch (_d.label) {
                             case 0:
@@ -6549,8 +7014,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                 rerender();
                                 return [3 /*break*/, 4];
                             case 3:
-                                err_24 = _d.sent();
-                                toast(err_24.message, "err");
+                                err_25 = _d.sent();
+                                toast(err_25.message, "err");
                                 return [3 /*break*/, 4];
                             case 4: return [2 /*return*/];
                         }
@@ -6560,16 +7025,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         };
         return { dueToday: dueToday, complete: complete, cardHTML: cardHTML, bindCard: bindCard, reminders: reminders };
     })();
-    __m.dashboard = (function () {
-        var _d = __m.util, $ = _d.$, $$ = _d.$$, esc = _d.esc, toast = _d.toast, ymd = _d.ymd, fmtLong = _d.fmtLong, fmtTime = _d.fmtTime, PEOPLE = _d.PEOPLE;
+    __m.wxcore = (function () {
         var db = __m.db;
-        var nw = __m.news;
-        var ics = __m.ics;
-        var _e = __m.daily, saintOf = _e.saintOf, quoteOf = _e.quoteOf;
-        var rem = __m.reminders;
-        var t = function (k) { return db.store.t[k]; };
-        var pIndex = function (o) { return Math.max(0, PEOPLE.indexOf(o)); };
-        var CITY_KEY = "family-city", WX_KEY = "family-weather";
         var jget = function (k) {
             try {
                 return JSON.parse(localStorage.getItem(k));
@@ -6587,10 +7044,11 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         };
         var timeout = function (p, ms) { return Promise.race([p, new Promise(function (_, rej) { return setTimeout(function () { return rej(new Error("d\xE9lai d\xE9pass\xE9")); }, ms); })]); };
         var viaProxy = false;
+        var via = function () { return viaProxy; };
         var fnName = function () { return window.FN_LABELS || "wine-labels"; };
         function getJSON(url) {
             return __awaiter(this, void 0, void 0, function () {
-                var r, e_48, sb, _d, data, error;
+                var r, e_53, sb, _d, data, error;
                 return __generator(this, function (_e) {
                     switch (_e.label) {
                         case 0:
@@ -6606,7 +7064,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                         case 3: return [2 /*return*/, _e.sent()];
                         case 4: return [3 /*break*/, 6];
                         case 5:
-                            e_48 = _e.sent();
+                            e_53 = _e.sent();
                             return [3 /*break*/, 6];
                         case 6:
                             sb = db.store.sb;
@@ -6619,30 +7077,6 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                 throw new Error("relais indisponible (" + (error && error.message || data && data.error || "vide") + ") : mettez \xE0 jour la fonction " + fnName());
                             viaProxy = true;
                             return [2 /*return*/, data];
-                    }
-                });
-            });
-        }
-        var tileCache = {};
-        function proxyTiles(urls) {
-            return __awaiter(this, void 0, void 0, function () {
-                var need, _d, data_1, error;
-                return __generator(this, function (_e) {
-                    switch (_e.label) {
-                        case 0:
-                            need = urls.filter(function (u) { return !tileCache[u]; });
-                            if (!need.length) return [3 /*break*/, 2];
-                            return [4 /*yield*/, timeout(db.store.sb.functions.invoke(fnName(), { body: { tiles: need } }), 25e3)];
-                        case 1:
-                            _d = _e.sent(), data_1 = _d.data, error = _d.error;
-                            if (error || !data_1 || !data_1.tiles)
-                                throw new Error("tuiles indisponibles");
-                            need.forEach(function (u, i) {
-                                if (data_1.tiles[i])
-                                    tileCache[u] = data_1.tiles[i];
-                            });
-                            _e.label = 2;
-                        case 2: return [2 /*return*/, urls.map(function (u) { return tileCache[u] || ""; })];
                     }
                 });
             });
@@ -6664,9 +7098,12 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             if (s === void 0) { s = 34; }
             return "<svg class=\"wxi\" viewBox=\"0 0 32 36\" width=\"".concat(s, "\" height=\"").concat(s, "\" aria-hidden=\"true\">").concat(ICON[k], "</svg>");
         };
-        var lastTry = 0, wx = jget(WX_KEY), wxLoading = false, wxError = "", cityResults = null;
+        var CITY_KEY = "family-city";
         var DEFAULT_CITY = { name: "Joinville-le-Pont", lat: 48.8225, lon: 2.4733 };
         var city = function () { return jget(CITY_KEY) || DEFAULT_CITY; };
+        var setCity = function (c) {
+            jset(CITY_KEY, { name: c.name, lat: c.lat, lon: c.lon });
+        };
         function geocode(name) {
             return __awaiter(this, void 0, void 0, function () {
                 var j;
@@ -6680,396 +7117,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 });
             });
         }
-        function loadWeather(force) {
-            return __awaiter(this, void 0, void 0, function () {
-                var c, url, j, e_49;
-                return __generator(this, function (_d) {
-                    switch (_d.label) {
-                        case 0:
-                            c = city();
-                            if (!c || wxLoading)
-                                return [2 /*return*/, false];
-                            if (!force && wx && wx.key === c.lat + "," + c.lon && Date.now() - wx.at < 20 * 60 * 1e3)
-                                return [2 /*return*/, false];
-                            wxLoading = true;
-                            wxError = "";
-                            lastTry = Date.now();
-                            _d.label = 1;
-                        case 1:
-                            _d.trys.push([1, 3, 4, 5]);
-                            url = "https://api.open-meteo.com/v1/forecast?latitude=" + c.lat + "&longitude=" + c.lon + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max&timezone=auto&forecast_days=2&wind_speed_unit=kmh";
-                            return [4 /*yield*/, getJSON(url)];
-                        case 2:
-                            j = _d.sent();
-                            if (!j.hourly || !j.current)
-                                throw new Error("r\xE9ponse m\xE9t\xE9o incompl\xE8te");
-                            wx = { key: c.lat + "," + c.lon, at: Date.now(), j: j };
-                            jset(WX_KEY, wx);
-                            return [2 /*return*/, true];
-                        case 3:
-                            e_49 = _d.sent();
-                            wxError = e_49.message || "erreur";
-                            return [2 /*return*/, false];
-                        case 4:
-                            wxLoading = false;
-                            return [7 /*endfinally*/];
-                        case 5: return [2 /*return*/];
-                    }
-                });
-            });
-        }
-        function weatherHTML() {
-            var c = city();
-            var search = "<form id=\"cityForm\" class=\"inlineform\"><input type=\"search\" id=\"cityQ\" placeholder=\"Ville (ex. Lyon)\" value=\"\" aria-label=\"Ville\"><button class=\"btn primary\" type=\"submit\">Chercher</button></form>";
-            if (cityResults) {
-                return "<div class=\"card glass\"><h3 class=\"script\">M\u00E9t\u00E9o</h3><p class=\"muted\">".concat(c ? "Choisissez la ville :" : "Indiquez votre ville pour afficher la m\xE9t\xE9o.", "</p>").concat(search, "\n      ").concat((cityResults || []).map(function (r, i) { return "<button class=\"row evrow\" data-city=\"".concat(i, "\"><span class=\"grow\"><b>").concat(esc(r.name), "</b><br><small>").concat(esc([r.region, r.country].filter(Boolean).join(", ")), "</small></span></button>"); }).join(""), "\n      ").concat(cityResults && !cityResults.length ? '<p class="muted">Aucune ville trouv\xE9e.</p>' : "").concat(c ? '<button class="btn ghost" id="cityCancel">Annuler</button>' : "", "</div>");
-            }
-            if (!wx || wx.key !== c.lat + "," + c.lon)
-                return "<div class=\"card glass\"><h3 class=\"script\">M\u00E9t\u00E9o \u00B7 ".concat(esc(c.name), "</h3><p class=\"muted\">").concat(wxLoading ? "Chargement\u2026" : esc(wxError ? "M\xE9t\xE9o indisponible : " + wxError : "\u2026"), "</p><button class=\"btn\" id=\"wxRefresh\">R\u00E9essayer</button> <button class=\"btn ghost\" id=\"cityChange\">Changer de ville</button></div>");
-            var j = wx.j, cur = j.current, today = cur.time.slice(0, 10), nowH = parseInt(cur.time.slice(11, 13), 10);
-            var hrs = [];
-            j.hourly.time.forEach(function (tm, i) {
-                if (tm.slice(0, 10) === today && parseInt(tm.slice(11, 13), 10) >= nowH)
-                    hrs.push(i);
-            });
-            var rest = hrs.slice();
-            if (rest.length < 24)
-                j.hourly.time.forEach(function (tm, i) {
-                    if (tm.slice(0, 10) > today && rest.length < 24)
-                        rest.push(i);
-                });
-            var k = KIND(cur.weather_code), dMax = Math.round(j.daily.temperature_2m_max[0]), dMin = Math.round(j.daily.temperature_2m_min[0]);
-            var age = Math.round((Date.now() - wx.at) / 6e4);
-            return "<div class=\"card glass wxcard\"><div class=\"wxhead\"><h3 class=\"script\">M\u00E9t\u00E9o \u00B7 ".concat(esc(c.name), "</h3><span class=\"grow\"></span><button class=\"btn small\" id=\"cityChange\">Changer de ville</button><button class=\"btn small\" id=\"wxRefresh\">Actualiser</button></div>\n    <div class=\"wxnow\">").concat(icon(k, 64), "<div><b class=\"wxtemp\">").concat(Math.round(cur.temperature_2m), "\u00B0</b><br><span>").concat(LABEL[k], " \u00B7 ressenti ").concat(Math.round(cur.apparent_temperature), "\u00B0 \u00B7 humidit\u00E9 ").concat(cur.relative_humidity_2m != null ? Math.round(cur.relative_humidity_2m) + " %" : "\u2014", " \u00B7 vent ").concat(Math.round(cur.wind_speed_10m), " km/h</span><br><small class=\"muted\">Min ").concat(dMin, "\u00B0 \u00B7 max ").concat(dMax, "\u00B0 \u00B7 pluie jusqu\u2019\u00E0 ").concat(j.daily.precipitation_probability_max[0] || 0, " % \u00B7 lever ").concat(esc(j.daily.sunrise[0].slice(11, 16)), " \u00B7 coucher ").concat(esc(j.daily.sunset[0].slice(11, 16)), "</small></div></div>\n    <div class=\"wxhours\">").concat(rest.map(function (i) {
-                var tm = j.hourly.time[i], kk = KIND(j.hourly.weather_code[i]);
-                return "<div class=\"wxh\"><small>".concat(tm.slice(0, 10) === today ? "" : i === rest.filter(function (x) { return j.hourly.time[x].slice(0, 10) > today; })[0] ? "dem. " : "").concat(parseInt(tm.slice(11, 13), 10), " h</small>").concat(icon(kk, 30), "<b>").concat(Math.round(j.hourly.temperature_2m[i]), "\u00B0</b><small class=\"muted\">").concat(j.hourly.precipitation_probability[i] || 0, " %</small></div>");
-            }).join(""), "</div>\n    <p class=\"muted small\">").concat(wxLoading ? "Mise \xE0 jour\u2026" : wxError ? esc("Mise \xE0 jour impossible (" + wxError + "), derni\xE8res donn\xE9es affich\xE9es.") : "Mis \xE0 jour il y a " + age + " min", " \u00B7 donn\u00E9es Open-Meteo</p></div>");
-        }
-        var ZKEY = "family-radar-zoom";
-        var Z = +(jget(ZKEY) || 7);
-        if ([5, 6, 7].indexOf(Z) < 0)
-            Z = 7;
-        var ZOOMS = [[7, "R\xE9gion"], [6, "France"], [5, "Europe"]];
-        var radarTry = 0, radar = null, radarErr = "", radarIdx = -1, radarTimer = null;
-        function loadRadar() {
-            return __awaiter(this, void 0, void 0, function () {
-                var j, past, e_50;
-                return __generator(this, function (_d) {
-                    switch (_d.label) {
-                        case 0:
-                            if (radar && Date.now() - radar.at < 5 * 60 * 1e3)
-                                return [2 /*return*/, false];
-                            _d.label = 1;
-                        case 1:
-                            _d.trys.push([1, 3, , 4]);
-                            return [4 /*yield*/, getJSON("https://api.rainviewer.com/public/weather-maps.json")];
-                        case 2:
-                            j = _d.sent(), past = j.radar && j.radar.past || [];
-                            if (!past.length)
-                                throw new Error("aucune image radar");
-                            radar = { at: Date.now(), host: j.host || "https://tilecache.rainviewer.com", frames: past.slice(-6) };
-                            radarErr = "";
-                            radarIdx = radar.frames.length - 1;
-                            return [2 /*return*/, true];
-                        case 3:
-                            e_50 = _d.sent();
-                            radarErr = e_50.message || "erreur";
-                            radar = radar || null;
-                            return [2 /*return*/, false];
-                        case 4: return [2 /*return*/];
-                    }
-                });
-            });
-        }
-        function tileGeo(c) {
-            var n = Math.pow(2, Z), la = c.lat * Math.PI / 180;
-            var x = (c.lon + 180) / 360 * n, y = (1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n;
-            return { cx: Math.floor(x), cy: Math.floor(y), mx: (x - (Math.floor(x) - 1)) / 3 * 100, my: (y - (Math.floor(y) - 1)) / 3 * 100 };
-        }
-        var radarUrl = function (f, x, y) { return "".concat(radar.host).concat(f.path, "/256/").concat(Z, "/").concat(x, "/").concat(y, "/2/1_0.png"); };
-        var baseUrl = function (x, y) { return "https://a.basemaps.cartocdn.com/rastertiles/voyager/".concat(Z, "/").concat(x, "/").concat(y, ".png"); };
-        function radarHTML() {
-            var c = city(), g = tileGeo(c), head = "<h3 class=\"script\">Radar de pr\u00E9cipitations</h3>";
-            if (!radar)
-                return "<div class=\"card glass\">".concat(head, "<p class=\"muted\">").concat(radarErr ? esc("Radar indisponible : " + radarErr) : "Chargement\u2026", "</p><button class=\"btn small\" id=\"radarRetry\">R\u00E9essayer</button></div>");
-            var f = radar.frames[radarIdx < 0 ? radar.frames.length - 1 : radarIdx];
-            var base = "", over = "";
-            for (var j = 0; j < 3; j++)
-                for (var i = 0; i < 3; i++) {
-                    var x = g.cx - 1 + i, y = g.cy - 1 + j, st = "left:".concat(i * 33.3333, "%;top:").concat(j * 33.3333, "%");
-                    base += "<img class=\"rt rb\" data-x=\"".concat(x, "\" data-y=\"").concat(y, "\" style=\"").concat(st, "\" ").concat(viaProxy ? "" : "src=\"".concat(baseUrl(x, y), "\""), " alt=\"\">");
-                    over += "<img class=\"rt ro\" data-x=\"".concat(x, "\" data-y=\"").concat(y, "\" style=\"").concat(st, "\" ").concat(viaProxy ? "" : "src=\"".concat(esc(radarUrl(f, x, y)), "\""), " alt=\"\">");
-                }
-            var time = new Date(f.time * 1e3).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-            return "<div class=\"card glass\">".concat(head, "<div class=\"radarbar\"><b id=\"radarTime\">").concat(esc(time), "</b><span class=\"grow\"></span><button class=\"btn small\" id=\"radarPlay\">Animer (2 h)</button></div>\n    <div class=\"chips radarzoom\">").concat(ZOOMS.map(function (z) { return "<button class=\"chip ".concat(z[0] === Z ? "on" : "", "\" data-rz=\"").concat(z[0], "\">").concat(z[1], "</button>"); }).join(""), "</div>\n    <div class=\"radar\"><div class=\"radarmap\">").concat(base).concat(over, "<i class=\"radarpin\" style=\"left:").concat(g.mx, "%;top:").concat(g.my, "%\"></i><span class=\"radarcity ").concat(g.mx > 55 ? "l" : "", "\" style=\"left:").concat(g.mx, "%;top:").concat(g.my, "%\">").concat(esc(c.name), "</span></div></div>\n    <p class=\"muted small\">Pluie en bleu (plus fonc\u00E9 = plus intense) \u00B7 position : ").concat(esc(c.name), " (point rouge) \u00B7 images toutes les 10 minutes \u00B7 \u00A9 RainViewer, \u00A9 OpenStreetMap, \u00A9 CARTO</p></div>");
-        }
-        function setFrame(i, first) {
-            return __awaiter(this, void 0, void 0, function () {
-                var f, ims, urls, bases, res_1, e_51, t2;
-                return __generator(this, function (_d) {
-                    switch (_d.label) {
-                        case 0:
-                            radarIdx = i;
-                            f = radar.frames[i], ims = $$("#content .ro");
-                            if (!viaProxy) return [3 /*break*/, 5];
-                            _d.label = 1;
-                        case 1:
-                            _d.trys.push([1, 3, , 4]);
-                            urls = ims.map(function (im) { return radarUrl(f, +im.dataset.x, +im.dataset.y); }), bases = first ? $$("#content .rb") : [];
-                            return [4 /*yield*/, proxyTiles(urls.concat(bases.map(function (im) { return baseUrl(+im.dataset.x, +im.dataset.y); })))];
-                        case 2:
-                            res_1 = _d.sent();
-                            if (radarIdx !== i)
-                                return [2 /*return*/];
-                            ims.forEach(function (im, k) {
-                                if (res_1[k])
-                                    im.src = res_1[k];
-                            });
-                            bases.forEach(function (im, k) {
-                                if (res_1[ims.length + k])
-                                    im.src = res_1[ims.length + k];
-                            });
-                            return [3 /*break*/, 4];
-                        case 3:
-                            e_51 = _d.sent();
-                            return [3 /*break*/, 4];
-                        case 4: return [3 /*break*/, 6];
-                        case 5:
-                            ims.forEach(function (im) {
-                                im.src = radarUrl(f, +im.dataset.x, +im.dataset.y);
-                            });
-                            _d.label = 6;
-                        case 6:
-                            t2 = $("#radarTime");
-                            if (t2)
-                                t2.textContent = new Date(f.time * 1e3).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-                            return [2 /*return*/];
-                    }
-                });
-            });
-        }
-        var PR_KEY = "family-pressure";
-        var pr = jget(PR_KEY), prTry = 0, prLoading = false;
-        function loadPressure() {
-            return __awaiter(this, void 0, void 0, function () {
-                var c, j, now, tm, out, i, e_52;
-                return __generator(this, function (_d) {
-                    switch (_d.label) {
-                        case 0:
-                            c = city();
-                            if (!c || prLoading)
-                                return [2 /*return*/, false];
-                            if (pr && pr.key === c.lat + "," + c.lon && Date.now() - pr.at < 30 * 60 * 1e3)
-                                return [2 /*return*/, false];
-                            prLoading = true;
-                            prTry = Date.now();
-                            _d.label = 1;
-                        case 1:
-                            _d.trys.push([1, 3, 4, 5]);
-                            return [4 /*yield*/, getJSON("https://api.open-meteo.com/v1/forecast?latitude=" + c.lat + "&longitude=" + c.lon + "&hourly=pressure_msl&current=pressure_msl&past_days=1&forecast_days=1&timezone=auto")];
-                        case 2:
-                            j = _d.sent();
-                            if (!j.hourly || !j.hourly.pressure_msl)
-                                throw new Error("r\xE9ponse incompl\xE8te");
-                            now = j.current && j.current.time ? j.current.time : j.hourly.time[j.hourly.time.length - 1], tm = j.hourly.time, out = [];
-                            for (i = 0; i < tm.length; i++)
-                                if (tm[i] <= now.slice(0, 13) + ":59" && j.hourly.pressure_msl[i] != null)
-                                    out.push({ h: parseInt(tm[i].slice(11, 13), 10), v: j.hourly.pressure_msl[i] });
-                            pr = { key: c.lat + "," + c.lon, at: Date.now(), pts: out.slice(-12) };
-                            jset(PR_KEY, pr);
-                            return [2 /*return*/, true];
-                        case 3:
-                            e_52 = _d.sent();
-                            return [2 /*return*/, false];
-                        case 4:
-                            prLoading = false;
-                            return [7 /*endfinally*/];
-                        case 5: return [2 /*return*/];
-                    }
-                });
-            });
-        }
-        function pressureHTML() {
-            var pts = pr && pr.pts || [];
-            if (pts.length < 3)
-                return "<div class=\"card glass\"><h3 class=\"script\">Pression atmosph\u00E9rique</h3><p class=\"muted\">".concat(prLoading ? "Chargement\u2026" : "Donn\xE9es indisponibles pour le moment.", "</p></div>");
-            var vs = pts.map(function (p) { return p.v; }), lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs), mid = (lo + hi) / 2, range = Math.max(hi - lo, 4), base = lo - range * 0.4, top = hi;
-            var d = vs[vs.length - 1] - vs[0], trend = d > 1 ? "en hausse" : d < -1 ? "en baisse" : "stable";
-            var W = 240, H = 70, bw = W / pts.length;
-            var bars = pts.map(function (p, i) {
-                var h = Math.max(3, (p.v - base) / (top - base) * (H - 4));
-                return "<rect x=\"".concat((i * bw + 2).toFixed(1), "\" y=\"").concat((H - h).toFixed(1), "\" width=\"").concat((bw - 4).toFixed(1), "\" height=\"").concat(h.toFixed(1), "\" rx=\"2\" class=\"").concat(i === pts.length - 1 ? "prb now" : "prb", "\"><title>").concat(p.h, " h : ").concat(Math.round(p.v), " hPa</title></rect>");
-            }).join("");
-            return "<div class=\"card glass\"><h3 class=\"script\">Pression atmosph\u00E9rique</h3>\n    <p class=\"prnow\"><b>".concat(Math.round(vs[vs.length - 1]), " hPa</b> <span class=\"muted\">\u00B7 ").concat(trend, " (").concat(d > 0 ? "+" : "").concat(d.toFixed(1).replace(".", ","), " hPa sur ").concat(pts.length, " h)</span></p>\n    <svg class=\"prsvg\" viewBox=\"0 0 ").concat(W, " ").concat(H + 14, "\" width=\"100%\" role=\"img\" aria-label=\"Pression sur les 12 derni\u00E8res heures\">").concat(bars, "<text x=\"2\" y=\"").concat(H + 12, "\" class=\"prt\">").concat(pts[0].h, " h</text><text x=\"").concat(W - 2, "\" y=\"").concat(H + 12, "\" text-anchor=\"end\" class=\"prt\">").concat(pts[pts.length - 1].h, " h</text></svg>\n    <small class=\"muted\">Min ").concat(Math.round(lo), " \u00B7 max ").concat(Math.round(hi), " hPa \u00B7 12 derni\u00E8res heures</small></div>");
-        }
-        function dailyHTML() {
-            var now = /* @__PURE__ */ new Date(), q = quoteOf(now), s = saintOf(now);
-            return "<div class=\"card glass dailybox\"><div class=\"saint\"><small class=\"muted\">".concat(esc(now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })), "</small><br><b>Saint du jour : ").concat(esc(s), "</b></div>\n    <blockquote class=\"dquote\">\u00AB ").concat(esc(q[0]), " \u00BB<footer>").concat(esc(q[1]), "</footer></blockquote></div>");
-        }
-        function agendaHTML() {
-            var now = /* @__PURE__ */ new Date(), day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), day1 = new Date(day0.getTime() + 864e5);
-            var xs = ics.externalEvents(day0, day1).map(function (o) { return ({ title: o.title, starts_at: o.start.toISOString(), owner: o.cal.name, allDay: o.allDay, color: o.cal.color }); });
-            var evs = t("family_events").filter(function (e) { return e.starts_at && new Date(e.starts_at) >= day0 && new Date(e.starts_at) < day1; }).concat(xs).sort(function (a, b) { return a.starts_at.localeCompare(b.starts_at); });
-            return "<div class=\"card glass\"><h3 class=\"script\">Agenda du jour</h3>\n    ".concat(evs.map(function (e) { return "<div class=\"row\"><span class=\"dot p".concat(pIndex(e.owner), "\" ").concat(e.color ? "style=\"background:".concat(e.color, "\"") : "", "></span><span class=\"grow\"><b>").concat(esc(e.title), "</b>").concat(e.owner ? " <small class=\"muted\">".concat(esc(e.owner), "</small>") : "", "<br><small>").concat(e.allDay ? "Journ\xE9e" : esc(fmtTime(e.starts_at))).concat(e.notes ? " \xB7 " + esc(String(e.notes).slice(0, 60)) : "", "</small></span></div>"); }).join("") || '<p class="muted">Aucun rendez-vous aujourd\u2019hui.</p>', "\n    <button class=\"btn small\" data-go=\"agenda\">Ouvrir l\u2019agenda</button></div>");
-        }
-        function mealsHTML() {
-            var key = ymd(/* @__PURE__ */ new Date()), meals = t("meal_plans").filter(function (p) { return p.meal_date === key; }).sort(function (a, b) { return (a.meal_type === "midi" ? -1 : 1) - (b.meal_type === "midi" ? -1 : 1); });
-            return "<div class=\"card glass\"><h3 class=\"script\">Au menu aujourd\u2019hui</h3>\n    ".concat(meals.map(function (m) { return "<div class=\"row\"><span class=\"chip\">".concat(m.meal_type === "midi" ? "Midi" : "Soir", "</span><span class=\"grow\"><b>").concat(esc(m.title || ""), "</b></span></div>"); }).join("") || '<p class="muted">Rien de pr\xE9vu au planning.</p>', "\n    <button class=\"btn small\" data-go=\"menus\">Planning de la semaine</button></div>");
-        }
-        function newsHTML() {
-            var c = nw.read(), list = c && c.sections && c.sections["\xC0 la une"] || [];
-            return "<div class=\"card glass\"><h3 class=\"script\">Actualit\u00E9</h3>\n    ".concat(list.slice(0, 6).map(function (i) { return "<p class=\"dnews\"><a href=\"".concat(esc(i.link || "#"), "\" target=\"_blank\" rel=\"noopener\"><b>").concat(esc(i.title), "</b></a><br><small class=\"muted\">").concat(esc(i.src || ""), "</small></p>"); }).join("") || '<p class="muted">Chargement des titres du jour\u2026</p>', "\n    <button class=\"btn small\" data-go=\"news\">Toute l\u2019actualit\u00E9</button></div>");
-        }
-        var dashboard = {
-            html: function () {
-                return "<div class=\"dash\"><div class=\"dashwx\">".concat(weatherHTML()).concat(pressureHTML(), "</div><div class=\"dashradar\">").concat(radarHTML()).concat(nw.radioCard("news", ["franceinfo"]), "</div><div class=\"dashside\">").concat(dailyHTML(), "<div class=\"grid2\"><div>").concat(mealsHTML(), "</div><div>").concat(rem.cardHTML(), "</div></div><div class=\"grid2\"><div>").concat(agendaHTML(), "</div><div>").concat(newsHTML(), "</div></div></div></div>");
-            },
-            bind: function (root, rerender, go) {
-                var _this = this;
-                var redraw = function () {
-                    var y = window.pageYOffset;
-                    rerender();
-                    window.scrollTo(0, y);
-                };
-                $$("[data-go]", root).forEach(function (b) { return b.onclick = function () { return go(b.dataset.go); }; });
-                nw.bindRadio(root);
-                rem.bindCard(root, redraw);
-                var form = $("#cityForm", root);
-                if (form) {
-                    form.onsubmit = function (e) { return __awaiter(_this, void 0, void 0, function () {
-                        var q, err_25;
-                        return __generator(this, function (_d) {
-                            switch (_d.label) {
-                                case 0:
-                                    e.preventDefault();
-                                    q = $("#cityQ", root).value.trim();
-                                    if (!q)
-                                        return [2 /*return*/];
-                                    _d.label = 1;
-                                case 1:
-                                    _d.trys.push([1, 3, , 4]);
-                                    return [4 /*yield*/, geocode(q)];
-                                case 2:
-                                    cityResults = _d.sent();
-                                    return [3 /*break*/, 4];
-                                case 3:
-                                    err_25 = _d.sent();
-                                    toast("Recherche impossible : " + err_25.message, "err");
-                                    return [2 /*return*/];
-                                case 4:
-                                    redraw();
-                                    return [2 /*return*/];
-                            }
-                        });
-                    }); };
-                    var cq = $("#cityQ", root);
-                    if (cq && !cityResults)
-                        cq.focus();
-                }
-                $$("[data-city]", root).forEach(function (b) { return b.onclick = function () {
-                    var r = cityResults[+b.dataset.city];
-                    jset(CITY_KEY, { name: r.name, lat: r.lat, lon: r.lon });
-                    cityResults = null;
-                    wx = null;
-                    wxError = "";
-                    var p = loadWeather(true);
-                    redraw();
-                    p.then(redraw);
-                }; });
-                var cc = $("#cityChange", root);
-                if (cc)
-                    cc.onclick = function () {
-                        cityResults = [];
-                        redraw();
-                    };
-                var cx = $("#cityCancel", root);
-                if (cx)
-                    cx.onclick = function () {
-                        cityResults = null;
-                        redraw();
-                    };
-                var rf = $("#wxRefresh", root);
-                if (rf)
-                    rf.onclick = function () {
-                        var p = loadWeather(true);
-                        redraw();
-                        p.then(redraw);
-                    };
-                if (city() && !cityResults && !wxLoading && !(wxError && Date.now() - lastTry < 6e4)) {
-                    var p = loadWeather(false);
-                    if (wxLoading) {
-                        var q = p;
-                        setTimeout(redraw, 0);
-                        q.then(function (ok) {
-                            if (ok || wxError)
-                                redraw();
-                        });
-                    }
-                }
-                clearInterval(radarTimer);
-                if (radar && viaProxy && $(".ro", root) && !$(".ro", root).getAttribute("src"))
-                    setFrame(radarIdx < 0 ? radar.frames.length - 1 : radarIdx, true);
-                $$("[data-rz]", root).forEach(function (b) { return b.onclick = function () {
-                    Z = +b.dataset.rz;
-                    jset(ZKEY, Z);
-                    clearInterval(radarTimer);
-                    radarTimer = null;
-                    redraw();
-                }; });
-                var rr = $("#radarRetry", root);
-                if (rr)
-                    rr.onclick = function () {
-                        radar = null;
-                        radarErr = "";
-                        loadRadar().then(redraw);
-                    };
-                var rp = $("#radarPlay", root);
-                if (rp)
-                    rp.onclick = function () {
-                        if (radarTimer) {
-                            clearInterval(radarTimer);
-                            radarTimer = null;
-                            rp.textContent = "Animer (2 h)";
-                            return;
-                        }
-                        rp.textContent = "Pause";
-                        var i = 0;
-                        setFrame(0);
-                        radarTimer = setInterval(function () {
-                            if (!$("#radarPlay")) {
-                                clearInterval(radarTimer);
-                                radarTimer = null;
-                                return;
-                            }
-                            i = (i + 1) % radar.frames.length;
-                            setFrame(i);
-                        }, viaProxy ? 1500 : 800);
-                    };
-                if ((!radar || Date.now() - radar.at > 5 * 60 * 1e3) && Date.now() - radarTry >= 6e4) {
-                    radarTry = Date.now();
-                    loadRadar().then(function (ok) {
-                        if (ok || radarErr)
-                            redraw();
-                    });
-                }
-                if (city() && Date.now() - prTry >= 6e4 && (!pr || Date.now() - pr.at > 30 * 60 * 1e3))
-                    loadPressure().then(function (ok) {
-                        if (ok)
-                            redraw();
-                    });
-                ics.refreshAll(false).then(function (ch) {
-                    if (ch)
-                        redraw();
-                });
-                var nc = nw.read();
-                if (!nc || nc.slot !== nw.slotOf(/* @__PURE__ */ new Date()))
-                    nw.refresh(false).then(function (ok) {
-                        if (ok)
-                            redraw();
-                    });
-            }
-        };
-        return { dashboard: dashboard };
+        return { jget: jget, jset: jset, timeout: timeout, via: via, fnName: fnName, getJSON: getJSON, KIND: KIND, LABEL: LABEL, icon: icon, city: city, setCity: setCity, geocode: geocode };
     })();
     __m.photos = (function () {
         var _d = __m.util, $ = _d.$, $$ = _d.$$, esc = _d.esc, toast = _d.toast, openModal = _d.openModal, closeModal = _d.closeModal, compressImage = _d.compressImage;
@@ -7083,10 +7131,12 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             });
             return l;
         };
+        var photoList = function () { return t(); };
+        var loadLinked = function () { return loadExt(false); };
         function loadExt(force) {
             return __awaiter(this, void 0, void 0, function () {
-                var changed, _d, _e, a, _f, data, error, e_53, e_54_1;
-                var e_54, _g;
+                var changed, _d, _e, a, _f, data, error, e_54, e_55_1;
+                var e_55, _g;
                 return __generator(this, function (_h) {
                     switch (_h.label) {
                         case 0:
@@ -7120,22 +7170,22 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             changed = true;
                             return [3 /*break*/, 6];
                         case 5:
-                            e_53 = _h.sent();
-                            extErr[a.id] = e_53.message || String(e_53);
+                            e_54 = _h.sent();
+                            extErr[a.id] = e_54.message || String(e_54);
                             return [3 /*break*/, 6];
                         case 6:
                             _e = _d.next();
                             return [3 /*break*/, 2];
                         case 7: return [3 /*break*/, 10];
                         case 8:
-                            e_54_1 = _h.sent();
-                            e_54 = { error: e_54_1 };
+                            e_55_1 = _h.sent();
+                            e_55 = { error: e_55_1 };
                             return [3 /*break*/, 10];
                         case 9:
                             try {
                                 if (_e && !_e.done && (_g = _d.return)) _g.call(_d);
                             }
-                            finally { if (e_54) throw e_54.error; }
+                            finally { if (e_55) throw e_55.error; }
                             return [7 /*endfinally*/];
                         case 10:
                             extBusy = false;
@@ -7526,7 +7576,1069 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             reset();
             wake();
         }
-        return { photos: photos };
+        return { photoList: photoList, loadLinked: loadLinked, photos: photos };
+    })();
+    __m.weather = (function () {
+        var _d = __m.util, $ = _d.$, $$ = _d.$$, esc = _d.esc, toast = _d.toast, parseYmd = _d.parseYmd;
+        var _e = __m.wxcore, jget = _e.jget, jset = _e.jset, getJSON = _e.getJSON, KIND = _e.KIND, LABEL = _e.LABEL, icon = _e.icon, city = _e.city, setCity = _e.setCity, geocode = _e.geocode;
+        var KEY = "family-weather-full";
+        var data = jget(KEY), loading = false, err = "", lastTry = 0, results = null;
+        var DIRS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"];
+        var dirOf = function (d) { return DIRS[Math.round((d % 360 + 360) % 360 / 22.5) % 16]; };
+        var hh = function (s) { return s.slice(11, 16).replace(":00", " h").replace(/^0/, ""); };
+        var dayName = function (s, long) {
+            var d = parseYmd(s.slice(0, 10));
+            return d.toLocaleDateString("fr-FR", long ? { weekday: "long", day: "numeric", month: "long" } : { weekday: "short", day: "numeric" });
+        };
+        var UVL = function (u) { return u < 3 ? "faible" : u < 6 ? "mod\xE9r\xE9" : u < 8 ? "\xE9lev\xE9" : u < 11 ? "tr\xE8s \xE9lev\xE9" : "extr\xEAme"; };
+        var fullData = function () {
+            var c = city();
+            return data && data.key === c.lat + "," + c.lon ? data : null;
+        };
+        var isLoading = function () { return loading; };
+        function loadFull(force) {
+            return __awaiter(this, void 0, void 0, function () {
+                var c, j, e_56;
+                return __generator(this, function (_d) {
+                    switch (_d.label) {
+                        case 0:
+                            c = city();
+                            if (loading)
+                                return [2 /*return*/, false];
+                            if (!force && fullData() && Date.now() - data.at < 30 * 60 * 1e3)
+                                return [2 /*return*/, false];
+                            loading = true;
+                            err = "";
+                            lastTry = Date.now();
+                            _d.label = 1;
+                        case 1:
+                            _d.trys.push([1, 3, 4, 5]);
+                            return [4 /*yield*/, getJSON("https://api.open-meteo.com/v1/forecast?latitude=" + c.lat + "&longitude=" + c.lon + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max&timezone=auto&forecast_days=14")];
+                        case 2:
+                            j = _d.sent();
+                            if (!j.current || !j.hourly || !j.daily)
+                                throw new Error("r\xE9ponse m\xE9t\xE9o incompl\xE8te");
+                            data = { key: c.lat + "," + c.lon, at: Date.now(), j: j };
+                            jset(KEY, data);
+                            return [2 /*return*/, true];
+                        case 3:
+                            e_56 = _d.sent();
+                            err = e_56.message || "erreur";
+                            return [2 /*return*/, false];
+                        case 4:
+                            loading = false;
+                            return [7 /*endfinally*/];
+                        case 5: return [2 /*return*/];
+                    }
+                });
+            });
+        }
+        function upcoming(j, n) {
+            var now = j.current.time.slice(0, 13), out = [];
+            for (var i = 0; i < j.hourly.time.length && out.length < n; i++)
+                if (j.hourly.time[i].slice(0, 13) >= now)
+                    out.push(i);
+            return out;
+        }
+        function alerts(j) {
+            var a = [], idx = upcoming(j, 12), h = j.hourly;
+            var rain = idx.find(function (i) { return (h.precipitation_probability[i] || 0) >= 60 || (h.precipitation[i] || 0) >= 0.5; });
+            if (rain !== void 0) {
+                var d = idx.indexOf(rain);
+                a.push(d === 0 ? "Pluie en cours ou imminente" : "Pluie probable dans " + d + " h");
+            }
+            var gust = Math.max.apply(null, idx.map(function (i) { return h.wind_gusts_10m[i] || 0; }));
+            if (gust >= 60)
+                a.push("Rafales jusqu\u2019\xE0 " + Math.round(gust) + " km/h");
+            var t = idx.map(function (i) { return h.temperature_2m[i]; });
+            if (Math.min.apply(null, t) <= 0)
+                a.push("Risque de gel");
+            if (Math.max.apply(null, t) >= 32)
+                a.push("Forte chaleur");
+            return a;
+        }
+        function curve(j) {
+            var idx = upcoming(j, 48), h = j.hourly, T = idx.map(function (i) { return h.temperature_2m[i]; }), P = idx.map(function (i) { return h.precipitation[i] || 0; });
+            var lo = Math.floor(Math.min.apply(null, T)) - 1, hi = Math.ceil(Math.max.apply(null, T)) + 1, W = 480, H = 120, pm = Math.max(2, Math.max.apply(null, P));
+            var x = function (i) { return i / (T.length - 1) * (W - 20) + 10; }, y = function (v) { return H - 18 - (v - lo) / (hi - lo) * (H - 38); };
+            var pts = T.map(function (v, i) { return x(i).toFixed(1) + "," + y(v).toFixed(1); }).join(" ");
+            var bars = P.map(function (v, i) { return v > 0 ? "<rect x=\"".concat((x(i) - 3).toFixed(1), "\" y=\"").concat((H - 16 - v / pm * 30).toFixed(1), "\" width=\"6\" height=\"").concat((v / pm * 30).toFixed(1), "\" fill=\"#8fb7e3\" opacity=\".75\"/>") : ""; }).join("");
+            var labs = idx.map(function (ix, i) { return i % 6 === 0 ? "<text x=\"".concat(x(i).toFixed(1), "\" y=\"").concat(H - 3, "\" class=\"wxl\" text-anchor=\"middle\">").concat(esc(hh(h.time[ix])), "</text>") : ""; }).join("");
+            var dots = [0, Math.floor(T.length / 3), Math.floor(2 * T.length / 3), T.length - 1].map(function (i) { return "<text x=\"".concat(x(i).toFixed(1), "\" y=\"").concat((y(T[i]) - 6).toFixed(1), "\" class=\"wxl\" text-anchor=\"middle\">").concat(Math.round(T[i]), "\u00B0</text>"); }).join("");
+            return "<svg viewBox=\"0 0 ".concat(W, " ").concat(H, "\" width=\"100%\" class=\"wxcurve\" role=\"img\" aria-label=\"Temp\u00E9rature et pr\u00E9cipitations sur 48 heures\">").concat(bars, "<polyline points=\"").concat(pts, "\" fill=\"none\" stroke=\"#e07a3a\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/>").concat(dots).concat(labs, "</svg>");
+        }
+        function html() {
+            var c = city();
+            var search = "<form id=\"wcForm\" class=\"inlineform\"><input type=\"search\" id=\"wcQ\" placeholder=\"Ville (ex. Lyon)\" aria-label=\"Ville\"><button class=\"btn primary\" type=\"submit\">Chercher</button></form>";
+            if (results)
+                return "<div class=\"card glass\"><h3 class=\"script\">Choisir la ville</h3>".concat(search).concat(results.map(function (r, i) { return "<button class=\"row evrow\" data-wc=\"".concat(i, "\"><span class=\"grow\"><b>").concat(esc(r.name), "</b><br><small>").concat(esc([r.region, r.country].filter(Boolean).join(", ")), "</small></span></button>"); }).join("") || '<p class="muted">Aucune ville trouv\xE9e.</p>', "<button class=\"btn ghost\" id=\"wcCancel\">Annuler</button></div>");
+            var d = fullData();
+            if (!d)
+                return "<div class=\"card glass\"><h3 class=\"script\">M\u00E9t\u00E9o \u00B7 ".concat(esc(c.name), "</h3><p class=\"muted\">").concat(loading ? "Chargement\u2026" : esc(err ? "M\xE9t\xE9o indisponible : " + err : "\u2026"), "</p><button class=\"btn\" id=\"wcRefresh\">R\u00E9essayer</button> <button class=\"btn\" id=\"wcCity\">Changer de ville</button></div>");
+            var j = d.j, cur = j.current, dl = j.daily, k = KIND(cur.weather_code), age = Math.round((Date.now() - d.at) / 6e4), al = alerts(j), hrs = upcoming(j, 48);
+            var tile = function (t, v, s) { return "<div class=\"wxtile\"><small class=\"muted\">".concat(t, "</small><b>").concat(v, "</b>").concat(s ? "<small>".concat(s, "</small>") : "", "</div>"); };
+            var min = Math.min.apply(null, dl.temperature_2m_min), max = Math.max.apply(null, dl.temperature_2m_max), span = Math.max(1, max - min);
+            return "<div class=\"card glass wxfull\"><div class=\"wxhead\"><h3 class=\"script\">".concat(esc(c.name), "</h3><span class=\"grow\"></span><button class=\"btn small\" id=\"wcCity\">Changer de ville</button><button class=\"btn small\" id=\"wcRefresh\">Actualiser</button><button class=\"btn small primary\" id=\"wcAmb\">Mode \u00E9cran</button></div>\n    <div class=\"wxnow\">").concat(icon(k, 84), "<div><b class=\"wxtemp big\">").concat(Math.round(cur.temperature_2m), "\u00B0</b><br><span>").concat(LABEL[k], " \u00B7 ressenti ").concat(Math.round(cur.apparent_temperature), "\u00B0 \u00B7 min ").concat(Math.round(dl.temperature_2m_min[0]), "\u00B0 / max ").concat(Math.round(dl.temperature_2m_max[0]), "\u00B0</span></div></div>\n    ").concat(al.length ? "<div class=\"wxalert\">".concat(al.map(esc).join(" \xB7 "), "</div>") : "", "\n    <div class=\"wxtiles\">").concat(tile("Vent", Math.round(cur.wind_speed_10m) + " km/h", dirOf(cur.wind_direction_10m) + " \xB7 rafales " + Math.round(cur.wind_gusts_10m))).concat(tile("Humidit\xE9", Math.round(cur.relative_humidity_2m) + " %", "nuages " + Math.round(cur.cloud_cover) + " %")).concat(tile("Pression", Math.round(cur.pressure_msl) + " hPa", "")).concat(tile("Indice UV", Math.round(dl.uv_index_max[0]), UVL(dl.uv_index_max[0]))).concat(tile("Pluie aujourd\u2019hui", (dl.precipitation_sum[0] || 0).toFixed(1).replace(".", ",") + " mm", "probabilit\xE9 " + Math.round(dl.precipitation_probability_max[0] || 0) + " %")).concat(tile("Soleil", dl.sunrise[0].slice(11, 16) + " \u2192 " + dl.sunset[0].slice(11, 16), ""), "</div></div>\n    <div class=\"card glass\"><h3 class=\"script\">Prochaines heures</h3><div class=\"wxhours scroll\">").concat(hrs.slice(0, 24).map(function (i) {
+                var kk = KIND(j.hourly.weather_code[i]);
+                return "<div class=\"wxh\"><small>".concat(esc(hh(j.hourly.time[i])), "</small>").concat(icon(kk, 28), "<b>").concat(Math.round(j.hourly.temperature_2m[i]), "\u00B0</b><small>").concat(Math.round(j.hourly.precipitation_probability[i] || 0), " %</small></div>");
+            }).join(""), "</div>\n    <h4 class=\"subh\">Temp\u00E9rature et pluie sur 48 h</h4>").concat(curve(j), "</div>\n    <div class=\"card glass\"><h3 class=\"script\">14 jours</h3>").concat(dl.time.map(function (t, i) {
+                var kk = KIND(dl.weather_code[i]), l = (dl.temperature_2m_min[i] - min) / span * 100, w = Math.max(6, (dl.temperature_2m_max[i] - dl.temperature_2m_min[i]) / span * 100);
+                return "<div class=\"wxday\"><span class=\"dn\">".concat(esc(i === 0 ? "Aujourd\u2019hui" : dayName(t)), "</span>").concat(icon(kk, 26), "<small class=\"dl muted\">").concat(LABEL[kk], "</small><span class=\"rg\"><small>").concat(Math.round(dl.temperature_2m_min[i]), "\u00B0</small><i class=\"wxbar\"><i style=\"left:").concat(l.toFixed(0), "%;width:").concat(w.toFixed(0), "%\"></i></i><small>").concat(Math.round(dl.temperature_2m_max[i]), "\u00B0</small></span><small class=\"muted dp\">").concat((dl.precipitation_sum[i] || 0) >= 0.1 ? dl.precipitation_sum[i].toFixed(1).replace(".", ",") + " mm" : "\u2014", "</small><small class=\"muted dw\">").concat(Math.round(dl.wind_speed_10m_max[i]), " km/h</small></div>");
+            }).join(""), "\n    <p class=\"muted small\">").concat(loading ? "Mise \xE0 jour\u2026" : err ? esc("Mise \xE0 jour impossible (" + err + "), derni\xE8res donn\xE9es affich\xE9es.") : "Mis \xE0 jour il y a " + age + " min", " \u00B7 donn\u00E9es Open-Meteo</p></div>");
+        }
+        var weather = {
+            html: html,
+            bind: function (root, rerender, go) {
+                var _this = this;
+                var redraw = function () {
+                    var y = window.pageYOffset;
+                    rerender();
+                    window.scrollTo(0, y);
+                };
+                var f = $("#wcForm", root);
+                if (f)
+                    f.onsubmit = function (e) { return __awaiter(_this, void 0, void 0, function () {
+                        var q, e2_1;
+                        return __generator(this, function (_d) {
+                            switch (_d.label) {
+                                case 0:
+                                    e.preventDefault();
+                                    q = $("#wcQ", root).value.trim();
+                                    if (!q)
+                                        return [2 /*return*/];
+                                    _d.label = 1;
+                                case 1:
+                                    _d.trys.push([1, 3, , 4]);
+                                    return [4 /*yield*/, geocode(q)];
+                                case 2:
+                                    results = _d.sent();
+                                    return [3 /*break*/, 4];
+                                case 3:
+                                    e2_1 = _d.sent();
+                                    toast("Recherche impossible : " + e2_1.message, "err");
+                                    return [2 /*return*/];
+                                case 4:
+                                    redraw();
+                                    return [2 /*return*/];
+                            }
+                        });
+                    }); };
+                $$("[data-wc]", root).forEach(function (b) { return b.onclick = function () {
+                    setCity(results[+b.dataset.wc]);
+                    results = null;
+                    data = null;
+                    var p = loadFull(true);
+                    redraw();
+                    p.then(redraw);
+                }; });
+                var cc = $("#wcCity", root);
+                if (cc)
+                    cc.onclick = function () {
+                        results = [];
+                        redraw();
+                    };
+                var cx = $("#wcCancel", root);
+                if (cx)
+                    cx.onclick = function () {
+                        results = null;
+                        redraw();
+                    };
+                var rf = $("#wcRefresh", root);
+                if (rf)
+                    rf.onclick = function () {
+                        var p = loadFull(true);
+                        redraw();
+                        p.then(redraw);
+                    };
+                var am = $("#wcAmb", root);
+                if (am)
+                    am.onclick = function () { return go("dashboard"); };
+                if (!results && !loading && !(err && Date.now() - lastTry < 6e4)) {
+                    var p = loadFull(false);
+                    if (loading) {
+                        setTimeout(redraw, 0);
+                        p.then(function (ok) {
+                            if (ok || err)
+                                redraw();
+                        });
+                    }
+                }
+            }
+        };
+        return { fullData: fullData, isLoading: isLoading, loadFull: loadFull, upcoming: upcoming, alerts: alerts, weather: weather };
+    })();
+    __m.sport = (function () {
+        var getJSON = __m.wxcore.getJSON;
+        var LEAGUES = [["fra.1", "Ligue 1"], ["uefa.champions", "Ligue des champions"], ["fra.coupe_de_france", "Coupe de France"]];
+        var d8 = function (d) { return d.getFullYear() + ("0" + (d.getMonth() + 1)).slice(-2) + ("0" + d.getDate()).slice(-2); };
+        var cache = null, at = 0, busy = false;
+        var isPsg = function (c) { return /paris saint|^psg$/i.test(c.team && (c.team.displayName || c.team.name || "")) || c.team && /^PSG$/i.test(c.team.abbreviation || ""); };
+        function parse(ev, comp) {
+            var c = ev.competitions && ev.competitions[0] || {}, cs = c.competitors || [], st = ev.status && ev.status.type || {};
+            if (!cs.some(isPsg))
+                return null;
+            var home = cs.filter(function (x) { return x.homeAway === "home"; })[0] || cs[0], away = cs.filter(function (x) { return x.homeAway === "away"; })[0] || cs[1] || cs[0];
+            return {
+                state: st.state || "pre",
+                done: !!st.completed,
+                detail: st.shortDetail || st.detail || "",
+                clock: ev.status && ev.status.displayClock || "",
+                date: ev.date,
+                comp: comp,
+                home: home.team && (home.team.shortDisplayName || home.team.displayName) || "",
+                away: away.team && (away.team.shortDisplayName || away.team.displayName) || "",
+                hs: home.score,
+                as: away.score
+            };
+        }
+        function psg(force) {
+            return __awaiter(this, void 0, void 0, function () {
+                var live2, now_1, from_1, to_1, found_1, t_1, inPlay, recent, next, e_57;
+                var _this = this;
+                return __generator(this, function (_d) {
+                    switch (_d.label) {
+                        case 0:
+                            live2 = cache && cache.state === "in";
+                            if (!force && cache !== null && Date.now() - at < (live2 ? 50 * 1e3 : 10 * 60 * 1e3))
+                                return [2 /*return*/, cache || null];
+                            if (busy)
+                                return [2 /*return*/, cache || null];
+                            busy = true;
+                            _d.label = 1;
+                        case 1:
+                            _d.trys.push([1, 3, 4, 5]);
+                            now_1 = new Date(), from_1 = new Date(now_1.getTime() - 864e5), to_1 = new Date(now_1.getTime() + 2 * 864e5), found_1 = [];
+                            return [4 /*yield*/, Promise.all(LEAGUES.map(function (l) { return __awaiter(_this, void 0, void 0, function () {
+                                    var j, e_58;
+                                    return __generator(this, function (_d) {
+                                        switch (_d.label) {
+                                            case 0:
+                                                _d.trys.push([0, 2, , 3]);
+                                                return [4 /*yield*/, getJSON("https://site.api.espn.com/apis/site/v2/sports/soccer/" + l[0] + "/scoreboard?dates=" + d8(from_1) + "-" + d8(to_1))];
+                                            case 1:
+                                                j = _d.sent();
+                                                (j.events || []).forEach(function (ev) {
+                                                    var m = parse(ev, l[1]);
+                                                    if (m)
+                                                        found_1.push(m);
+                                                });
+                                                return [3 /*break*/, 3];
+                                            case 2:
+                                                e_58 = _d.sent();
+                                                return [3 /*break*/, 3];
+                                            case 3: return [2 /*return*/];
+                                        }
+                                    });
+                                }); }))];
+                        case 2:
+                            _d.sent();
+                            t_1 = function (x) { return new Date(x.date).getTime(); };
+                            inPlay = found_1.filter(function (m) { return m.state === "in"; })[0];
+                            recent = found_1.filter(function (m) { return m.state === "post" && now_1.getTime() - t_1(m) < 12 * 3600 * 1e3; }).sort(function (a, b) { return t_1(b) - t_1(a); })[0];
+                            next = found_1.filter(function (m) { return m.state === "pre" && t_1(m) - now_1.getTime() < 3600 * 1e3; }).sort(function (a, b) { return t_1(a) - t_1(b); })[0];
+                            cache = inPlay || recent || next || false;
+                            at = Date.now();
+                            return [2 /*return*/, cache || null];
+                        case 3:
+                            e_57 = _d.sent();
+                            return [2 /*return*/, cache || null];
+                        case 4:
+                            busy = false;
+                            return [7 /*endfinally*/];
+                        case 5: return [2 /*return*/];
+                    }
+                });
+            });
+        }
+        var live = function () { return !!(cache && cache.state === "in"); };
+        function line(m) {
+            if (!m)
+                return "";
+            var hm = new Date(m.date).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+            if (m.state === "pre")
+                return { tag: "\xC0 venir", text: m.home + " \u2013 " + m.away, sub: "Coup d\u2019envoi \xE0 " + hm + " \xB7 " + m.comp };
+            return { tag: m.state === "in" ? "EN DIRECT" : "Termin\xE9", text: m.home + " " + m.hs + " \u2013 " + m.as + " " + m.away, sub: (m.state === "in" ? (m.clock || m.detail) + " \xB7 " : "") + m.comp };
+        }
+        return { psg: psg, live: live, line: line };
+    })();
+    __m.ambiance = (function () {
+        var _d = __m.util, $ = _d.$, $$ = _d.$$, esc = _d.esc, openModal = _d.openModal, closeModal = _d.closeModal, ymd = _d.ymd;
+        var _e = __m.wxcore, jget = _e.jget, jset = _e.jset, icon = _e.icon, KIND = _e.KIND, LABEL = _e.LABEL, city = _e.city;
+        var wx = __m.weather;
+        var nw = __m.news;
+        var ph = __m.photos;
+        var sp = __m.sport;
+        var KEY = "family-ambient";
+        var DEF = { on: { weather: true, news: true, photos: true }, dur: { weather: 15, news: 20, photos: 40 }, every: 8, idle: 0, fit: "cover" };
+        var NAMES = { weather: "M\xE9t\xE9o", news: "Actualit\xE9", photos: "Photos" };
+        var cfg = function () {
+            var c = jget(KEY) || {};
+            return { on: Object.assign({}, DEF.on, c.on), dur: Object.assign({}, DEF.dur, c.dur), every: c.every || DEF.every, idle: c.idle || 0, fit: c.fit || DEF.fit };
+        };
+        var DURS = [5, 8, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300];
+        var lab = function (s) { return s >= 60 ? s / 60 + " min" : s + " s"; };
+        function ambientDialog() {
+            var c = cfg();
+            var sel = function (id, vals, cur, f) { return "<select id=\"".concat(id, "\">").concat(vals.map(function (v) { return "<option value=\"".concat(v, "\" ").concat(v === cur ? "selected" : "", ">").concat(f ? f(v) : lab(v), "</option>"); }).join(""), "</select>"); };
+            openModal("<h2 class=\"script\">Mode \u00E9cran</h2><p class=\"muted small\">Les \u00E9crans d\u00E9filent tout seuls, comme sur un \u00E9cran d\u2019assistant. Touchez l\u2019\u00E9cran pour afficher les commandes.</p>\n    <form id=\"ambForm\" class=\"stack\">".concat(Object.keys(NAMES).map(function (k) { return "<div class=\"row\"><label class=\"grow\"><input type=\"checkbox\" data-on=\"".concat(k, "\" ").concat(c.on[k] ? "checked" : "", "> <b>").concat(NAMES[k], "</b></label><span class=\"muted small\">dur\u00E9e&nbsp;</span>").concat(sel("d_" + k, DURS, c.dur[k]), "</div>"); }).join(""), "\n    <div class=\"row\"><span class=\"grow\">Changement de photo (dans l\u2019\u00E9cran Photos)</span>").concat(sel("every", [4, 6, 8, 10, 15, 20, 30], c.every), "</div>\n    <div class=\"row\"><span class=\"grow\">Photos</span><select id=\"fit\"><option value=\"cover\" ").concat(c.fit === "cover" ? "selected" : "", ">Plein \u00E9cran (rogn\u00E9)</option><option value=\"contain\" ").concat(c.fit === "contain" ? "selected" : "", ">Enti\u00E8res</option></select></div>\n    <div class=\"row\"><span class=\"grow\">D\u00E9marrer seul apr\u00E8s inactivit\u00E9</span>").concat(sel("idle", [0, 2, 5, 10, 15, 30, 60], c.idle, function (v) { return v ? v + " min" : "jamais"; }), "</div>\n    <p class=\"muted small\">Pour garder l\u2019iPad allum\u00E9 : R\u00E9glages \u203A \u00C9cran et luminosit\u00E9 \u203A Verrouillage automatique \u203A Jamais, et branchez-le.</p>\n    <div class=\"formactions\"><button type=\"button\" class=\"btn\" data-close>Fermer</button><span class=\"grow\"></span><button class=\"btn primary\" type=\"submit\">Enregistrer et lancer</button></div></form>"), {
+                onMount: function (r) {
+                    $("[data-close]", r).onclick = function () {
+                        save(r);
+                        closeModal();
+                        idleInit();
+                    };
+                    $("#ambForm", r).onsubmit = function (e) {
+                        e.preventDefault();
+                        save(r);
+                        closeModal();
+                        idleInit();
+                        start();
+                    };
+                }
+            });
+            function save(r) {
+                var n = { on: {}, dur: {}, every: +$("#every", r).value, idle: +$("#idle", r).value, fit: $("#fit", r).value };
+                Object.keys(NAMES).forEach(function (k) {
+                    n.on[k] = $("[data-on=" + k + "]", r).checked;
+                    n.dur[k] = +$("#d_" + k, r).value;
+                });
+                if (!Object.keys(n.on).some(function (k) { return n.on[k]; }))
+                    n.on.weather = true;
+                jset(KEY, n);
+            }
+        }
+        var psgNow = null, psgT = 0, box = null, timer = 0, tick = 0, clockT = 0, barT = 0, idx = 0, paused = false, shown = "", photoT = 0, urgentSeen = {}, newsT = 0, started = 0, plist = [], pi = 0, layer = 0;
+        var pad = function (n) { return ("0" + n).slice(-2); };
+        var clock = function () {
+            var d = /* @__PURE__ */ new Date();
+            return "<b>".concat(pad(d.getHours()), ":").concat(pad(d.getMinutes()), "</b><small>").concat(esc(d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })), "</small>");
+        };
+        var enabled = function () {
+            var c = cfg();
+            return Object.keys(NAMES).filter(function (k) { return c.on[k] && (k !== "photos" || ph.photoList().length); });
+        };
+        function weatherScreen() {
+            var d = wx.fullData();
+            if (!d)
+                return "<div class=\"ambw\"><p class=\"ambmsg\">".concat(wx.isLoading() ? "Chargement de la m\xE9t\xE9o\u2026" : "M\xE9t\xE9o indisponible", "</p></div>");
+            var j = d.j, cur = j.current, k = KIND(cur.weather_code), hrs = wx.upcoming(j, 8), dl = j.daily, al = wx.alerts(j);
+            return "<div class=\"ambw\"><div class=\"ambnow\">".concat(icon(k, 140), "<div><small class=\"ambcity\">").concat(esc(city().name), "</small><b class=\"ambtemp\">").concat(Math.round(cur.temperature_2m), "\u00B0</b><span>").concat(esc(LABEL[k]), " \u00B7 ressenti ").concat(Math.round(cur.apparent_temperature), "\u00B0</span><small>min ").concat(Math.round(dl.temperature_2m_min[0]), "\u00B0 \u00B7 max ").concat(Math.round(dl.temperature_2m_max[0]), "\u00B0 \u00B7 vent ").concat(Math.round(cur.wind_speed_10m), " km/h \u00B7 humidit\u00E9 ").concat(Math.round(cur.relative_humidity_2m), " %</small></div></div>\n    ").concat(al.length ? "<div class=\"ambalrt\">".concat(al.map(esc).join(" \xB7 "), "</div>") : "", "\n    <div class=\"ambhours\">").concat(hrs.map(function (i) { return "<div><small>".concat(esc(j.hourly.time[i].slice(11, 13).replace(/^0/, "")), " h</small>").concat(icon(KIND(j.hourly.weather_code[i]), 38), "<b>").concat(Math.round(j.hourly.temperature_2m[i]), "\u00B0</b><small>").concat(Math.round(j.hourly.precipitation_probability[i] || 0), " %</small></div>"); }).join(""), "</div>\n    <div class=\"ambdays\">").concat([1, 2, 3].map(function (i) {
+                var dd = new Date(dl.time[i].slice(0, 4), +dl.time[i].slice(5, 7) - 1, +dl.time[i].slice(8, 10));
+                return "<div><small>".concat(esc(dd.toLocaleDateString("fr-FR", { weekday: "long" })), "</small>").concat(icon(KIND(dl.weather_code[i]), 38), "<b>").concat(Math.round(dl.temperature_2m_max[i]), "\u00B0</b><small>").concat(Math.round(dl.temperature_2m_min[i]), "\u00B0</small></div>");
+            }).join(""), "</div></div>");
+        }
+        function psgBlock() {
+            var m = sp.line(psgNow);
+            return m ? "<div class=\"ambpsg ".concat(psgNow.state === "in" ? "live" : "", "\"><span class=\"ambtag ").concat(psgNow.state === "in" ? "" : "live", "\">").concat(esc(m.tag), "</span> <b>").concat(esc(m.text), "</b> <small>").concat(esc(m.sub), "</small></div>") : "";
+        }
+        function newsScreen() {
+            var l = nw.liveCache(), u = l.filter(nw.isUrgent), rest = l.filter(function (i) { return u.indexOf(i) < 0; }), list = u.concat(rest).slice(0, 5);
+            if (!list.length)
+                return '<div class="ambn">' + psgBlock() + '<p class="ambmsg">Actualit\xE9 en cours de chargement\u2026</p></div>';
+            var f = list[0];
+            return "<div class=\"ambn\">".concat(psgBlock(), "<h2>").concat(u.length ? '<span class="ambtag">URGENT</span>' : '<span class="ambtag live">EN DIRECT</span>', " \u00C0 la une</h2>\n    <div class=\"ambtop\">").concat(f.img ? "<div class=\"ambimg\" style=\"background-image:url('".concat(esc(f.img), "')\"></div>") : "", "<div><h3>").concat(esc(f.title), "</h3>").concat(f.text ? "<p>".concat(esc(f.text), "</p>") : "", "<small>").concat(esc(f.src || ""), "</small></div></div>\n    <ul>").concat(list.slice(1).map(function (i) { return "<li>".concat(nw.isUrgent(i) ? '<span class="ambtag sm">URGENT</span> ' : "").concat(esc(i.title), "</li>"); }).join(""), "</ul></div>");
+        }
+        function photoScreen() {
+            return '<div class="ambp"><div class="ambl on"></div><div class="ambl"></div><div class="ambcap"></div></div>';
+        }
+        function nextPhoto() {
+            if (!box)
+                return;
+            var c = cfg();
+            if (!plist.length) {
+                plist = ph.photoList().slice().sort(function () { return Math.random() - 0.5; });
+                pi = 0;
+            }
+            if (!plist.length)
+                return;
+            var p = plist[pi++ % plist.length], ls = $$(".ambl", box);
+            if (!ls.length)
+                return;
+            var nxt = ls[layer ^ 1], cur = ls[layer];
+            var im = new Image();
+            im.onload = function () {
+                if (!box)
+                    return;
+                nxt.style.backgroundImage = 'url("' + p.url + '")';
+                nxt.style.backgroundSize = c.fit;
+                nxt.className = "ambl on";
+                cur.className = "ambl";
+                layer ^= 1;
+                var cp = $(".ambcap", box);
+                if (cp)
+                    cp.textContent = [p.caption, p.album && p.album !== "Vrac" ? p.album : ""].filter(Boolean).join(" \xB7 ");
+            };
+            im.onerror = function () {
+                if (box) {
+                    clearTimeout(photoT);
+                    photoT = setTimeout(nextPhoto, 400);
+                }
+            };
+            im.src = p.url;
+        }
+        function urgentBanner() {
+            var l = nw.liveCache().filter(nw.isUrgent);
+            if (!l.length && psgNow && psgNow.state === "in") {
+                var m = sp.line(psgNow);
+                return "<div class=\"ambbanner psg\"><span class=\"ambtag live\">PSG</span> ".concat(esc(m.text), " <small>").concat(esc(m.sub), "</small></div>");
+            }
+            return l.length ? "<div class=\"ambbanner\"><span class=\"ambtag\">URGENT</span> ".concat(esc(l[0].title), "</div>") : "";
+        }
+        function show(name) {
+            if (!box)
+                return;
+            shown = name;
+            clearTimeout(photoT);
+            var body = name === "weather" ? weatherScreen() : name === "news" ? newsScreen() : photoScreen();
+            $(".ambscr", box).innerHTML = body;
+            box.className = "amb s-" + name;
+            $(".ambbn", box).innerHTML = name === "news" ? "" : urgentBanner();
+            if (name === "photos") {
+                layer = 0;
+                plist = [];
+                var loop_1 = function () {
+                    nextPhoto();
+                    photoT = setTimeout(loop_1, cfg().every * 1e3);
+                };
+                loop_1();
+            }
+            var d = cfg().dur[name] * 1e3;
+            started = Date.now();
+            var bar = $(".ambprog i", box);
+            if (bar) {
+                bar.style.transition = "none";
+                bar.style.width = "0";
+                setTimeout(function () {
+                    if (bar) {
+                        bar.style.transition = "width " + d + "ms linear";
+                        bar.style.width = "100%";
+                    }
+                }, 30);
+            }
+            clearTimeout(timer);
+            if (!paused)
+                timer = setTimeout(function () { return step(1); }, d);
+        }
+        function step(dir) {
+            var l = enabled();
+            if (!l.length)
+                return close();
+            var at = l.indexOf(shown);
+            idx = at < 0 ? 0 : (at + dir + l.length) % l.length;
+            show(l[idx]);
+        }
+        function pollNews() {
+            return __awaiter(this, void 0, void 0, function () {
+                var l, fresh;
+                return __generator(this, function (_d) {
+                    switch (_d.label) {
+                        case 0:
+                            if (!box)
+                                return [2 /*return*/];
+                            return [4 /*yield*/, nw.live(false)];
+                        case 1:
+                            l = _d.sent();
+                            if (!box)
+                                return [2 /*return*/];
+                            fresh = l.filter(nw.isUrgent).filter(function (i) { return !urgentSeen[i.title]; });
+                            l.forEach(function (i) {
+                                if (nw.isUrgent(i))
+                                    urgentSeen[i.title] = 1;
+                            });
+                            if (fresh.length && cfg().on.news && !paused)
+                                show("news");
+                            else if (shown === "news")
+                                $(".ambscr", box).innerHTML = newsScreen();
+                            else
+                                $(".ambbn", box).innerHTML = urgentBanner();
+                            wx.loadFull(false).then(function (ch) {
+                                if (ch && box && shown === "weather")
+                                    $(".ambscr", box).innerHTML = weatherScreen();
+                            });
+                            return [2 /*return*/];
+                    }
+                });
+            });
+        }
+        function start() {
+            var _this = this;
+            if (box)
+                return;
+            var l = enabled();
+            if (!l.length)
+                return;
+            box = document.createElement("div");
+            box.id = "ambient";
+            box.className = "amb";
+            box.innerHTML = "<div class=\"ambscr\"></div><div class=\"ambbn\"></div><div class=\"ambclock\"></div><div class=\"ambprog\"><i></i></div>\n    <div class=\"ambbar\"><button id=\"ambP\" aria-label=\"Pr\u00E9c\u00E9dent\">\u2039\u2039</button><button id=\"ambPl\">".concat(paused ? "Lecture" : "Pause", "</button><button id=\"ambN\" aria-label=\"Suivant\">\u203A\u203A</button><button id=\"ambS\">R\u00E9glages</button><button id=\"ambX\">Fermer</button></div>");
+            document.body.appendChild(box);
+            document.body.classList.add("ambopen");
+            var bar = $(".ambbar", box), hide = function () {
+                bar.classList.remove("on");
+            };
+            box.onclick = function (e) {
+                if (e.target.closest(".ambbar"))
+                    return;
+                bar.classList.add("on");
+                clearTimeout(barT);
+                barT = setTimeout(hide, 4500);
+            };
+            $("#ambP", box).onclick = function () { return step(-1); };
+            $("#ambN", box).onclick = function () { return step(1); };
+            $("#ambX", box).onclick = close;
+            $("#ambPl", box).onclick = function (e) {
+                paused = !paused;
+                e.target.textContent = paused ? "Lecture" : "Pause";
+                if (paused)
+                    clearTimeout(timer);
+                else
+                    step(0);
+            };
+            $("#ambS", box).onclick = function () {
+                close();
+                ambientDialog();
+            };
+            var ck = function () {
+                var c = $(".ambclock", box);
+                if (c)
+                    c.innerHTML = clock();
+            };
+            ck();
+            clockT = setInterval(ck, 15e3);
+            paused = false;
+            urgentSeen = {};
+            nw.liveCache().filter(nw.isUrgent).forEach(function (i) {
+                urgentSeen[i.title] = 1;
+            });
+            show(l[0]);
+            wx.loadFull(false).then(function (ch) {
+                if (ch && box && shown === "weather")
+                    $(".ambscr", box).innerHTML = weatherScreen();
+            });
+            nw.live(false).then(function () {
+                if (box && shown === "news")
+                    $(".ambscr", box).innerHTML = newsScreen();
+                else if (box)
+                    $(".ambbn", box).innerHTML = urgentBanner();
+            });
+            ph.loadLinked();
+            newsT = setInterval(pollNews, 5 * 60 * 1e3);
+            var pg = function () { return __awaiter(_this, void 0, void 0, function () {
+                var was;
+                return __generator(this, function (_d) {
+                    switch (_d.label) {
+                        case 0:
+                            was = psgNow && psgNow.state;
+                            return [4 /*yield*/, sp.psg(false)];
+                        case 1:
+                            psgNow = _d.sent();
+                            if (!box)
+                                return [2 /*return*/];
+                            if (psgNow && psgNow.state === "in" && was !== "in" && cfg().on.news && !paused)
+                                show("news");
+                            else if (shown === "news")
+                                $(".ambscr", box).innerHTML = newsScreen();
+                            else
+                                $(".ambbn", box).innerHTML = urgentBanner();
+                            return [2 /*return*/];
+                    }
+                });
+            }); };
+            pg();
+            psgT = setInterval(pg, 60 * 1e3);
+            if (box.requestFullscreen) {
+                try {
+                    box.requestFullscreen();
+                }
+                catch (e) {
+                }
+            }
+            else if (box.webkitRequestFullscreen) {
+                try {
+                    box.webkitRequestFullscreen();
+                }
+                catch (e) {
+                }
+            }
+        }
+        function close() {
+            clearTimeout(timer);
+            clearTimeout(photoT);
+            clearInterval(clockT);
+            clearInterval(newsT);
+            clearInterval(psgT);
+            clearTimeout(barT);
+            try {
+                if (document.fullscreenElement && document.exitFullscreen)
+                    document.exitFullscreen();
+                else if (document.webkitFullscreenElement && document.webkitExitFullscreen)
+                    document.webkitExitFullscreen();
+            }
+            catch (e) {
+            }
+            if (box) {
+                box.remove();
+                box = null;
+            }
+            document.body.classList.remove("ambopen");
+            resetIdle();
+        }
+        var isOpen = function () { return !!box; };
+        var idleT = 0, idleOn = false;
+        function resetIdle() {
+            clearTimeout(idleT);
+            var m = cfg().idle;
+            if (!m || box)
+                return;
+            idleT = setTimeout(function () {
+                var dlg = document.getElementById("dlg");
+                if (!box && !(dlg && dlg.hasAttribute("open")) && !document.getElementById("slideshow"))
+                    start();
+                else
+                    resetIdle();
+            }, m * 60 * 1e3);
+        }
+        function idleInit() {
+            if (!idleOn) {
+                idleOn = true;
+                ["touchstart", "mousedown", "keydown", "scroll"].forEach(function (ev) { return document.addEventListener(ev, function () {
+                    if (!box)
+                        resetIdle();
+                }, true); });
+            }
+            resetIdle();
+        }
+        return { cfg: cfg, ambientDialog: ambientDialog, start: start, close: close, isOpen: isOpen, idleInit: idleInit };
+    })();
+    __m.dashboard = (function () {
+        var _d = __m.util, $ = _d.$, $$ = _d.$$, esc = _d.esc, toast = _d.toast, ymd = _d.ymd, fmtLong = _d.fmtLong, fmtTime = _d.fmtTime, PEOPLE = _d.PEOPLE;
+        var db = __m.db;
+        var nw = __m.news;
+        var ics = __m.ics;
+        var _e = __m.daily, saintOf = _e.saintOf, quoteOf = _e.quoteOf;
+        var rem = __m.reminders;
+        var amb = __m.ambiance;
+        var _f = __m.wxcore, jget = _f.jget, jset = _f.jset, timeout = _f.timeout, via = _f.via, fnName = _f.fnName, getJSON = _f.getJSON, KIND = _f.KIND, LABEL = _f.LABEL, icon = _f.icon, city = _f.city, geocode = _f.geocode;
+        var t = function (k) { return db.store.t[k]; };
+        var pIndex = function (o) { return Math.max(0, PEOPLE.indexOf(o)); };
+        var CITY_KEY = "family-city", WX_KEY = "family-weather";
+        var tileCache = {};
+        function proxyTiles(urls) {
+            return __awaiter(this, void 0, void 0, function () {
+                var need, _d, data_1, error;
+                return __generator(this, function (_e) {
+                    switch (_e.label) {
+                        case 0:
+                            need = urls.filter(function (u) { return !tileCache[u]; });
+                            if (!need.length) return [3 /*break*/, 2];
+                            return [4 /*yield*/, timeout(db.store.sb.functions.invoke(fnName(), { body: { tiles: need } }), 25e3)];
+                        case 1:
+                            _d = _e.sent(), data_1 = _d.data, error = _d.error;
+                            if (error || !data_1 || !data_1.tiles)
+                                throw new Error("tuiles indisponibles");
+                            need.forEach(function (u, i) {
+                                if (data_1.tiles[i])
+                                    tileCache[u] = data_1.tiles[i];
+                            });
+                            _e.label = 2;
+                        case 2: return [2 /*return*/, urls.map(function (u) { return tileCache[u] || ""; })];
+                    }
+                });
+            });
+        }
+        var lastTry = 0, wx = jget(WX_KEY), wxLoading = false, wxError = "", cityResults = null;
+        function loadWeather(force) {
+            return __awaiter(this, void 0, void 0, function () {
+                var c, url, j, e_59;
+                return __generator(this, function (_d) {
+                    switch (_d.label) {
+                        case 0:
+                            c = city();
+                            if (!c || wxLoading)
+                                return [2 /*return*/, false];
+                            if (!force && wx && wx.key === c.lat + "," + c.lon && Date.now() - wx.at < 20 * 60 * 1e3)
+                                return [2 /*return*/, false];
+                            wxLoading = true;
+                            wxError = "";
+                            lastTry = Date.now();
+                            _d.label = 1;
+                        case 1:
+                            _d.trys.push([1, 3, 4, 5]);
+                            url = "https://api.open-meteo.com/v1/forecast?latitude=" + c.lat + "&longitude=" + c.lon + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max&timezone=auto&forecast_days=2&wind_speed_unit=kmh";
+                            return [4 /*yield*/, getJSON(url)];
+                        case 2:
+                            j = _d.sent();
+                            if (!j.hourly || !j.current)
+                                throw new Error("r\xE9ponse m\xE9t\xE9o incompl\xE8te");
+                            wx = { key: c.lat + "," + c.lon, at: Date.now(), j: j };
+                            jset(WX_KEY, wx);
+                            return [2 /*return*/, true];
+                        case 3:
+                            e_59 = _d.sent();
+                            wxError = e_59.message || "erreur";
+                            return [2 /*return*/, false];
+                        case 4:
+                            wxLoading = false;
+                            return [7 /*endfinally*/];
+                        case 5: return [2 /*return*/];
+                    }
+                });
+            });
+        }
+        function weatherHTML() {
+            var c = city();
+            var search = "<form id=\"cityForm\" class=\"inlineform\"><input type=\"search\" id=\"cityQ\" placeholder=\"Ville (ex. Lyon)\" value=\"\" aria-label=\"Ville\"><button class=\"btn primary\" type=\"submit\">Chercher</button></form>";
+            if (cityResults) {
+                return "<div class=\"card glass\"><h3 class=\"script\">M\u00E9t\u00E9o</h3><p class=\"muted\">".concat(c ? "Choisissez la ville :" : "Indiquez votre ville pour afficher la m\xE9t\xE9o.", "</p>").concat(search, "\n      ").concat((cityResults || []).map(function (r, i) { return "<button class=\"row evrow\" data-city=\"".concat(i, "\"><span class=\"grow\"><b>").concat(esc(r.name), "</b><br><small>").concat(esc([r.region, r.country].filter(Boolean).join(", ")), "</small></span></button>"); }).join(""), "\n      ").concat(cityResults && !cityResults.length ? '<p class="muted">Aucune ville trouv\xE9e.</p>' : "").concat(c ? '<button class="btn ghost" id="cityCancel">Annuler</button>' : "", "</div>");
+            }
+            if (!wx || wx.key !== c.lat + "," + c.lon)
+                return "<div class=\"card glass\"><h3 class=\"script\">M\u00E9t\u00E9o \u00B7 ".concat(esc(c.name), "</h3><p class=\"muted\">").concat(wxLoading ? "Chargement\u2026" : esc(wxError ? "M\xE9t\xE9o indisponible : " + wxError : "\u2026"), "</p><button class=\"btn\" id=\"wxRefresh\">R\u00E9essayer</button> <button class=\"btn ghost\" id=\"cityChange\">Changer de ville</button></div>");
+            var j = wx.j, cur = j.current, today = cur.time.slice(0, 10), nowH = parseInt(cur.time.slice(11, 13), 10);
+            var hrs = [];
+            j.hourly.time.forEach(function (tm, i) {
+                if (tm.slice(0, 10) === today && parseInt(tm.slice(11, 13), 10) >= nowH)
+                    hrs.push(i);
+            });
+            var rest = hrs.slice();
+            if (rest.length < 8)
+                j.hourly.time.forEach(function (tm, i) {
+                    if (tm.slice(0, 10) > today && rest.length < 8)
+                        rest.push(i);
+                });
+            var k = KIND(cur.weather_code), dMax = Math.round(j.daily.temperature_2m_max[0]), dMin = Math.round(j.daily.temperature_2m_min[0]);
+            var age = Math.round((Date.now() - wx.at) / 6e4);
+            return "<div class=\"card glass wxcard\"><div class=\"wxhead\"><h3 class=\"script\">M\u00E9t\u00E9o \u00B7 ".concat(esc(c.name), "</h3><span class=\"grow\"></span><button class=\"btn small\" id=\"cityChange\">Changer de ville</button><button class=\"btn small\" id=\"wxRefresh\">Actualiser</button><button class=\"btn small\" data-go=\"weather\">M\u00E9t\u00E9o compl\u00E8te</button></div>\n    <div class=\"wxnow\">").concat(icon(k, 64), "<div><b class=\"wxtemp\">").concat(Math.round(cur.temperature_2m), "\u00B0</b><br><span>").concat(LABEL[k], " \u00B7 ressenti ").concat(Math.round(cur.apparent_temperature), "\u00B0 \u00B7 humidit\u00E9 ").concat(cur.relative_humidity_2m != null ? Math.round(cur.relative_humidity_2m) + " %" : "\u2014", " \u00B7 vent ").concat(Math.round(cur.wind_speed_10m), " km/h</span><br><small class=\"muted\">Min ").concat(dMin, "\u00B0 \u00B7 max ").concat(dMax, "\u00B0 \u00B7 pluie jusqu\u2019\u00E0 ").concat(j.daily.precipitation_probability_max[0] || 0, " % \u00B7 lever ").concat(esc(j.daily.sunrise[0].slice(11, 16)), " \u00B7 coucher ").concat(esc(j.daily.sunset[0].slice(11, 16)), "</small></div></div>\n    <div class=\"wxhours\">").concat(rest.map(function (i) {
+                var tm = j.hourly.time[i], kk = KIND(j.hourly.weather_code[i]);
+                return "<div class=\"wxh\"><small>".concat(tm.slice(0, 10) === today ? "" : i === rest.filter(function (x) { return j.hourly.time[x].slice(0, 10) > today; })[0] ? "dem. " : "").concat(parseInt(tm.slice(11, 13), 10), " h</small>").concat(icon(kk, 30), "<b>").concat(Math.round(j.hourly.temperature_2m[i]), "\u00B0</b><small class=\"muted\">").concat(j.hourly.precipitation_probability[i] || 0, " %</small></div>");
+            }).join(""), "</div>\n    <p class=\"muted small\">").concat(wxLoading ? "Mise \xE0 jour\u2026" : wxError ? esc("Mise \xE0 jour impossible (" + wxError + "), derni\xE8res donn\xE9es affich\xE9es.") : "Mis \xE0 jour il y a " + age + " min", " \u00B7 donn\u00E9es Open-Meteo</p></div>");
+        }
+        var ZKEY = "family-radar-zoom";
+        var Z = +(jget(ZKEY) || 7);
+        if ([5, 6, 7].indexOf(Z) < 0)
+            Z = 7;
+        var ZOOMS = [[7, "R\xE9gion"], [6, "France"], [5, "Europe"]];
+        var radarTry = 0, radar = null, radarErr = "", radarIdx = -1, radarTimer = null;
+        function loadRadar() {
+            return __awaiter(this, void 0, void 0, function () {
+                var j, past, e_60;
+                return __generator(this, function (_d) {
+                    switch (_d.label) {
+                        case 0:
+                            if (radar && Date.now() - radar.at < 5 * 60 * 1e3)
+                                return [2 /*return*/, false];
+                            _d.label = 1;
+                        case 1:
+                            _d.trys.push([1, 3, , 4]);
+                            return [4 /*yield*/, getJSON("https://api.rainviewer.com/public/weather-maps.json")];
+                        case 2:
+                            j = _d.sent(), past = j.radar && j.radar.past || [];
+                            if (!past.length)
+                                throw new Error("aucune image radar");
+                            radar = { at: Date.now(), host: j.host || "https://tilecache.rainviewer.com", frames: past.slice(-6) };
+                            radarErr = "";
+                            radarIdx = radar.frames.length - 1;
+                            return [2 /*return*/, true];
+                        case 3:
+                            e_60 = _d.sent();
+                            radarErr = e_60.message || "erreur";
+                            radar = radar || null;
+                            return [2 /*return*/, false];
+                        case 4: return [2 /*return*/];
+                    }
+                });
+            });
+        }
+        function tileGeo(c) {
+            var n = Math.pow(2, Z), la = c.lat * Math.PI / 180;
+            var x = (c.lon + 180) / 360 * n, y = (1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n;
+            return { cx: Math.floor(x), cy: Math.floor(y), mx: (x - (Math.floor(x) - 1)) / 3 * 100, my: (y - (Math.floor(y) - 1)) / 3 * 100 };
+        }
+        var radarUrl = function (f, x, y) { return "".concat(radar.host).concat(f.path, "/256/").concat(Z, "/").concat(x, "/").concat(y, "/2/1_0.png"); };
+        var baseUrl = function (x, y) { return "https://a.basemaps.cartocdn.com/rastertiles/voyager/".concat(Z, "/").concat(x, "/").concat(y, ".png"); };
+        function radarHTML() {
+            var c = city(), g = tileGeo(c), head = "<h3 class=\"script\">Radar de pr\u00E9cipitations</h3>";
+            if (!radar)
+                return "<div class=\"card glass\">".concat(head, "<p class=\"muted\">").concat(radarErr ? esc("Radar indisponible : " + radarErr) : "Chargement\u2026", "</p><button class=\"btn small\" id=\"radarRetry\">R\u00E9essayer</button></div>");
+            var f = radar.frames[radarIdx < 0 ? radar.frames.length - 1 : radarIdx];
+            var base = "", over = "";
+            for (var j = 0; j < 3; j++)
+                for (var i = 0; i < 3; i++) {
+                    var x = g.cx - 1 + i, y = g.cy - 1 + j, st = "left:".concat(i * 33.3333, "%;top:").concat(j * 33.3333, "%");
+                    base += "<img class=\"rt rb\" data-x=\"".concat(x, "\" data-y=\"").concat(y, "\" style=\"").concat(st, "\" ").concat(via() ? "" : "src=\"".concat(baseUrl(x, y), "\""), " alt=\"\">");
+                    over += "<img class=\"rt ro\" data-x=\"".concat(x, "\" data-y=\"").concat(y, "\" style=\"").concat(st, "\" ").concat(via() ? "" : "src=\"".concat(esc(radarUrl(f, x, y)), "\""), " alt=\"\">");
+                }
+            var time = new Date(f.time * 1e3).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+            return "<div class=\"card glass\">".concat(head, "<div class=\"radarbar\"><b id=\"radarTime\">").concat(esc(time), "</b><span class=\"grow\"></span><button class=\"btn small\" id=\"radarPlay\">Animer (2 h)</button></div>\n    <div class=\"chips radarzoom\">").concat(ZOOMS.map(function (z) { return "<button class=\"chip ".concat(z[0] === Z ? "on" : "", "\" data-rz=\"").concat(z[0], "\">").concat(z[1], "</button>"); }).join(""), "</div>\n    <div class=\"radar\"><div class=\"radarmap\">").concat(base).concat(over, "<i class=\"radarpin\" style=\"left:").concat(g.mx, "%;top:").concat(g.my, "%\"></i><span class=\"radarcity ").concat(g.mx > 55 ? "l" : "", "\" style=\"left:").concat(g.mx, "%;top:").concat(g.my, "%\">").concat(esc(c.name), "</span></div></div>\n    <p class=\"muted small\">Pluie en bleu (plus fonc\u00E9 = plus intense) \u00B7 position : ").concat(esc(c.name), " (point rouge) \u00B7 images toutes les 10 minutes \u00B7 \u00A9 RainViewer, \u00A9 OpenStreetMap, \u00A9 CARTO</p></div>");
+        }
+        function setFrame(i, first) {
+            return __awaiter(this, void 0, void 0, function () {
+                var f, ims, urls, bases, res_1, e_61, t2;
+                return __generator(this, function (_d) {
+                    switch (_d.label) {
+                        case 0:
+                            radarIdx = i;
+                            f = radar.frames[i], ims = $$("#content .ro");
+                            if (!via()) return [3 /*break*/, 5];
+                            _d.label = 1;
+                        case 1:
+                            _d.trys.push([1, 3, , 4]);
+                            urls = ims.map(function (im) { return radarUrl(f, +im.dataset.x, +im.dataset.y); }), bases = first ? $$("#content .rb") : [];
+                            return [4 /*yield*/, proxyTiles(urls.concat(bases.map(function (im) { return baseUrl(+im.dataset.x, +im.dataset.y); })))];
+                        case 2:
+                            res_1 = _d.sent();
+                            if (radarIdx !== i)
+                                return [2 /*return*/];
+                            ims.forEach(function (im, k) {
+                                if (res_1[k])
+                                    im.src = res_1[k];
+                            });
+                            bases.forEach(function (im, k) {
+                                if (res_1[ims.length + k])
+                                    im.src = res_1[ims.length + k];
+                            });
+                            return [3 /*break*/, 4];
+                        case 3:
+                            e_61 = _d.sent();
+                            return [3 /*break*/, 4];
+                        case 4: return [3 /*break*/, 6];
+                        case 5:
+                            ims.forEach(function (im) {
+                                im.src = radarUrl(f, +im.dataset.x, +im.dataset.y);
+                            });
+                            _d.label = 6;
+                        case 6:
+                            t2 = $("#radarTime");
+                            if (t2)
+                                t2.textContent = new Date(f.time * 1e3).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+                            return [2 /*return*/];
+                    }
+                });
+            });
+        }
+        var PR_KEY = "family-pressure";
+        var pr = jget(PR_KEY), prTry = 0, prLoading = false;
+        function loadPressure() {
+            return __awaiter(this, void 0, void 0, function () {
+                var c, j, now, tm, out, i, e_62;
+                return __generator(this, function (_d) {
+                    switch (_d.label) {
+                        case 0:
+                            c = city();
+                            if (!c || prLoading)
+                                return [2 /*return*/, false];
+                            if (pr && pr.key === c.lat + "," + c.lon && Date.now() - pr.at < 30 * 60 * 1e3)
+                                return [2 /*return*/, false];
+                            prLoading = true;
+                            prTry = Date.now();
+                            _d.label = 1;
+                        case 1:
+                            _d.trys.push([1, 3, 4, 5]);
+                            return [4 /*yield*/, getJSON("https://api.open-meteo.com/v1/forecast?latitude=" + c.lat + "&longitude=" + c.lon + "&hourly=pressure_msl&current=pressure_msl&past_days=1&forecast_days=1&timezone=auto")];
+                        case 2:
+                            j = _d.sent();
+                            if (!j.hourly || !j.hourly.pressure_msl)
+                                throw new Error("r\xE9ponse incompl\xE8te");
+                            now = j.current && j.current.time ? j.current.time : j.hourly.time[j.hourly.time.length - 1], tm = j.hourly.time, out = [];
+                            for (i = 0; i < tm.length; i++)
+                                if (tm[i] <= now.slice(0, 13) + ":59" && j.hourly.pressure_msl[i] != null)
+                                    out.push({ h: parseInt(tm[i].slice(11, 13), 10), v: j.hourly.pressure_msl[i] });
+                            pr = { key: c.lat + "," + c.lon, at: Date.now(), pts: out.slice(-12) };
+                            jset(PR_KEY, pr);
+                            return [2 /*return*/, true];
+                        case 3:
+                            e_62 = _d.sent();
+                            return [2 /*return*/, false];
+                        case 4:
+                            prLoading = false;
+                            return [7 /*endfinally*/];
+                        case 5: return [2 /*return*/];
+                    }
+                });
+            });
+        }
+        function pressureHTML() {
+            var pts = pr && pr.pts || [];
+            if (pts.length < 3)
+                return "<div class=\"card glass\"><h3 class=\"script\">Pression atmosph\u00E9rique</h3><p class=\"muted\">".concat(prLoading ? "Chargement\u2026" : "Donn\xE9es indisponibles pour le moment.", "</p></div>");
+            var vs = pts.map(function (p) { return p.v; }), lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs), mid = (lo + hi) / 2, range = Math.max(hi - lo, 4), base = lo - range * 0.4, top = hi;
+            var d = vs[vs.length - 1] - vs[0], trend = d > 1 ? "en hausse" : d < -1 ? "en baisse" : "stable";
+            var W = 240, H = 70, bw = W / pts.length;
+            var bars = pts.map(function (p, i) {
+                var h = Math.max(3, (p.v - base) / (top - base) * (H - 4));
+                return "<rect x=\"".concat((i * bw + 2).toFixed(1), "\" y=\"").concat((H - h).toFixed(1), "\" width=\"").concat((bw - 4).toFixed(1), "\" height=\"").concat(h.toFixed(1), "\" rx=\"2\" class=\"").concat(i === pts.length - 1 ? "prb now" : "prb", "\"><title>").concat(p.h, " h : ").concat(Math.round(p.v), " hPa</title></rect>");
+            }).join("");
+            return "<div class=\"card glass\"><h3 class=\"script\">Pression atmosph\u00E9rique</h3>\n    <p class=\"prnow\"><b>".concat(Math.round(vs[vs.length - 1]), " hPa</b> <span class=\"muted\">\u00B7 ").concat(trend, " (").concat(d > 0 ? "+" : "").concat(d.toFixed(1).replace(".", ","), " hPa sur ").concat(pts.length, " h)</span></p>\n    <svg class=\"prsvg\" viewBox=\"0 0 ").concat(W, " ").concat(H + 14, "\" width=\"100%\" role=\"img\" aria-label=\"Pression sur les 12 derni\u00E8res heures\">").concat(bars, "<text x=\"2\" y=\"").concat(H + 12, "\" class=\"prt\">").concat(pts[0].h, " h</text><text x=\"").concat(W - 2, "\" y=\"").concat(H + 12, "\" text-anchor=\"end\" class=\"prt\">").concat(pts[pts.length - 1].h, " h</text></svg>\n    <small class=\"muted\">Min ").concat(Math.round(lo), " \u00B7 max ").concat(Math.round(hi), " hPa \u00B7 12 derni\u00E8res heures</small></div>");
+        }
+        function dailyHTML() {
+            var now = /* @__PURE__ */ new Date(), q = quoteOf(now), s = saintOf(now);
+            return "<div class=\"card glass dailybox\"><div class=\"saint\"><small class=\"muted\">".concat(esc(now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })), "</small><br><b>Saint du jour : ").concat(esc(s), "</b></div>\n    <blockquote class=\"dquote\">\u00AB ").concat(esc(q[0]), " \u00BB<footer>").concat(esc(q[1]), "</footer></blockquote></div>");
+        }
+        function agendaHTML() {
+            var now = /* @__PURE__ */ new Date(), day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), day1 = new Date(day0.getTime() + 864e5);
+            var xs = ics.externalEvents(day0, day1).map(function (o) { return ({ title: o.title, starts_at: o.start.toISOString(), owner: o.cal.name, allDay: o.allDay, color: o.cal.color }); });
+            var evs = t("family_events").filter(function (e) { return e.starts_at && new Date(e.starts_at) >= day0 && new Date(e.starts_at) < day1; }).concat(xs).sort(function (a, b) { return a.starts_at.localeCompare(b.starts_at); });
+            return "<div class=\"card glass\"><h3 class=\"script\">Agenda du jour</h3>\n    ".concat(evs.map(function (e) { return "<div class=\"row\"><span class=\"dot p".concat(pIndex(e.owner), "\" ").concat(e.color ? "style=\"background:".concat(e.color, "\"") : "", "></span><span class=\"grow\"><b>").concat(esc(e.title), "</b>").concat(e.owner ? " <small class=\"muted\">".concat(esc(e.owner), "</small>") : "", "<br><small>").concat(e.allDay ? "Journ\xE9e" : esc(fmtTime(e.starts_at))).concat(e.notes ? " \xB7 " + esc(String(e.notes).slice(0, 60)) : "", "</small></span></div>"); }).join("") || '<p class="muted">Aucun rendez-vous aujourd\u2019hui.</p>', "\n    <button class=\"btn small\" data-go=\"agenda\">Ouvrir l\u2019agenda</button></div>");
+        }
+        function mealsHTML() {
+            var key = ymd(/* @__PURE__ */ new Date()), meals = t("meal_plans").filter(function (p) { return p.meal_date === key; }).sort(function (a, b) { return (a.meal_type === "midi" ? -1 : 1) - (b.meal_type === "midi" ? -1 : 1); });
+            return "<div class=\"card glass\"><h3 class=\"script\">Au menu aujourd\u2019hui</h3>\n    ".concat(meals.map(function (m) { return "<div class=\"row\"><span class=\"chip\">".concat(m.meal_type === "midi" ? "Midi" : "Soir", "</span><span class=\"grow\"><b>").concat(esc(m.title || ""), "</b></span></div>"); }).join("") || '<p class="muted">Rien de pr\xE9vu au planning.</p>', "\n    <button class=\"btn small\" data-go=\"menus\">Planning de la semaine</button></div>");
+        }
+        function newsHTML() {
+            var c = nw.read(), list = c && c.sections && c.sections["\xC0 la une"] || [];
+            return "<div class=\"card glass\"><h3 class=\"script\">Actualit\u00E9</h3>\n    ".concat(list.slice(0, 6).map(function (i) { return "<p class=\"dnews\"><a href=\"".concat(esc(i.link || "#"), "\" target=\"_blank\" rel=\"noopener\"><b>").concat(esc(i.title), "</b></a><br><small class=\"muted\">").concat(esc(i.src || ""), "</small></p>"); }).join("") || '<p class="muted">Chargement des titres du jour\u2026</p>', "\n    <button class=\"btn small\" data-go=\"news\">Toute l\u2019actualit\u00E9</button></div>");
+        }
+        var dashboard = {
+            html: function () {
+                return "<div class=\"dashbar\"><button class=\"btn primary\" id=\"ambGo\">Mode \u00E9cran</button><button class=\"btn\" id=\"ambSet\">R\u00E9glages du mode \u00E9cran</button></div><div class=\"dash\"><div class=\"dashwx\">".concat(weatherHTML()).concat(pressureHTML(), "</div><div class=\"dashradar\">").concat(radarHTML()).concat(nw.radioCard("news", ["franceinfo"]), "</div><div class=\"dashside\">").concat(dailyHTML(), "<div class=\"grid2\"><div>").concat(mealsHTML(), "</div><div>").concat(rem.cardHTML(), "</div></div><div class=\"grid2\"><div>").concat(agendaHTML(), "</div><div>").concat(newsHTML(), "</div></div></div></div>");
+            },
+            bind: function (root, rerender, go) {
+                var _this = this;
+                var redraw = function () {
+                    var y = window.pageYOffset;
+                    rerender();
+                    window.scrollTo(0, y);
+                };
+                $$("[data-go]", root).forEach(function (b) { return b.onclick = function () { return go(b.dataset.go); }; });
+                nw.bindRadio(root);
+                rem.bindCard(root, redraw);
+                $("#ambGo", root).onclick = function () { return amb.start(); };
+                $("#ambSet", root).onclick = function () { return amb.ambientDialog(); };
+                var form = $("#cityForm", root);
+                if (form) {
+                    form.onsubmit = function (e) { return __awaiter(_this, void 0, void 0, function () {
+                        var q, err_30;
+                        return __generator(this, function (_d) {
+                            switch (_d.label) {
+                                case 0:
+                                    e.preventDefault();
+                                    q = $("#cityQ", root).value.trim();
+                                    if (!q)
+                                        return [2 /*return*/];
+                                    _d.label = 1;
+                                case 1:
+                                    _d.trys.push([1, 3, , 4]);
+                                    return [4 /*yield*/, geocode(q)];
+                                case 2:
+                                    cityResults = _d.sent();
+                                    return [3 /*break*/, 4];
+                                case 3:
+                                    err_30 = _d.sent();
+                                    toast("Recherche impossible : " + err_30.message, "err");
+                                    return [2 /*return*/];
+                                case 4:
+                                    redraw();
+                                    return [2 /*return*/];
+                            }
+                        });
+                    }); };
+                    var cq = $("#cityQ", root);
+                    if (cq && !cityResults)
+                        cq.focus();
+                }
+                $$("[data-city]", root).forEach(function (b) { return b.onclick = function () {
+                    var r = cityResults[+b.dataset.city];
+                    jset(CITY_KEY, { name: r.name, lat: r.lat, lon: r.lon });
+                    cityResults = null;
+                    wx = null;
+                    wxError = "";
+                    var p = loadWeather(true);
+                    redraw();
+                    p.then(redraw);
+                }; });
+                var cc = $("#cityChange", root);
+                if (cc)
+                    cc.onclick = function () {
+                        cityResults = [];
+                        redraw();
+                    };
+                var cx = $("#cityCancel", root);
+                if (cx)
+                    cx.onclick = function () {
+                        cityResults = null;
+                        redraw();
+                    };
+                var rf = $("#wxRefresh", root);
+                if (rf)
+                    rf.onclick = function () {
+                        var p = loadWeather(true);
+                        redraw();
+                        p.then(redraw);
+                    };
+                if (city() && !cityResults && !wxLoading && !(wxError && Date.now() - lastTry < 6e4)) {
+                    var p = loadWeather(false);
+                    if (wxLoading) {
+                        var q = p;
+                        setTimeout(redraw, 0);
+                        q.then(function (ok) {
+                            if (ok || wxError)
+                                redraw();
+                        });
+                    }
+                }
+                clearInterval(radarTimer);
+                if (radar && via() && $(".ro", root) && !$(".ro", root).getAttribute("src"))
+                    setFrame(radarIdx < 0 ? radar.frames.length - 1 : radarIdx, true);
+                $$("[data-rz]", root).forEach(function (b) { return b.onclick = function () {
+                    Z = +b.dataset.rz;
+                    jset(ZKEY, Z);
+                    clearInterval(radarTimer);
+                    radarTimer = null;
+                    redraw();
+                }; });
+                var rr = $("#radarRetry", root);
+                if (rr)
+                    rr.onclick = function () {
+                        radar = null;
+                        radarErr = "";
+                        loadRadar().then(redraw);
+                    };
+                var rp = $("#radarPlay", root);
+                if (rp)
+                    rp.onclick = function () {
+                        if (radarTimer) {
+                            clearInterval(radarTimer);
+                            radarTimer = null;
+                            rp.textContent = "Animer (2 h)";
+                            return;
+                        }
+                        rp.textContent = "Pause";
+                        var i = 0;
+                        setFrame(0);
+                        radarTimer = setInterval(function () {
+                            if (!$("#radarPlay")) {
+                                clearInterval(radarTimer);
+                                radarTimer = null;
+                                return;
+                            }
+                            i = (i + 1) % radar.frames.length;
+                            setFrame(i);
+                        }, via() ? 1500 : 800);
+                    };
+                if ((!radar || Date.now() - radar.at > 5 * 60 * 1e3) && Date.now() - radarTry >= 6e4) {
+                    radarTry = Date.now();
+                    loadRadar().then(function (ok) {
+                        if (ok || radarErr)
+                            redraw();
+                    });
+                }
+                if (city() && Date.now() - prTry >= 6e4 && (!pr || Date.now() - pr.at > 30 * 60 * 1e3))
+                    loadPressure().then(function (ok) {
+                        if (ok)
+                            redraw();
+                    });
+                ics.refreshAll(false).then(function (ch) {
+                    if (ch)
+                        redraw();
+                });
+                var nc = nw.read();
+                if (!nc || nc.slot !== nw.slotOf(/* @__PURE__ */ new Date()))
+                    nw.refresh(false).then(function (ok) {
+                        if (ok)
+                            redraw();
+                    });
+            }
+        };
+        return { dashboard: dashboard };
     })();
     __m.misc = (function () {
         var _d = __m.util, $ = _d.$, $$ = _d.$$, esc = _d.esc, toast = _d.toast, formDialog = _d.formDialog, openModal = _d.openModal, closeModal = _d.closeModal, ymd = _d.ymd, parseYmd = _d.parseYmd, addDays = _d.addDays, fmtLong = _d.fmtLong, fmtTime = _d.fmtTime, toLocalInput = _d.toLocalInput, PEOPLE = _d.PEOPLE;
@@ -7556,6 +8668,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             ["agenda", "Calendrier", "agenda", "#fcf0c8", "#f6cd8b"],
             ["news", "Actualit\xE9", "news", "#d6e9f8", "#9ec8e8"],
             ["reminders", "Rappels", "agenda", "#cfe8e0", "#8fc5b5"],
+            ["weather", "M\xE9t\xE9o", "dashboard", "#d6e6f5", "#9cc2e6"],
             ["music", "Playlists", "playlists", "#e1dcf6", "#aeb0ee"]
         ];
         var home = {
@@ -7677,7 +8790,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                     });
                 }); };
                 $("#icsFile", r).onchange = function (e) { return __awaiter(_this, void 0, void 0, function () {
-                    var file, text, from, to, rows, err_30;
+                    var file, text, from, to, rows, err_31;
                     return __generator(this, function (_d) {
                         switch (_d.label) {
                             case 0:
@@ -7707,8 +8820,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                 rerender();
                                 return [3 /*break*/, 5];
                             case 4:
-                                err_30 = _d.sent();
-                                toast("Import impossible : " + err_30.message, "err");
+                                err_31 = _d.sent();
+                                toast("Import impossible : " + err_31.message, "err");
                                 return [3 /*break*/, 5];
                             case 5: return [2 /*return*/];
                         }
@@ -7823,7 +8936,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                         fields: [{ name: "title", label: "Nom", required: true, full: true }, { name: "spotify_url", label: "Lien Spotify ou YouTube", required: true, full: true, placeholder: "https://open.spotify.com/playlist/\u2026 ou https://www.youtube.com/watch?v=\u2026", hint: "Spotify : \u22EF \u203A Partager \u203A Copier le lien. YouTube : Partager \u203A Copier le lien (vid\xE9o ou playlist)." }, { name: "owner", label: "\xC0 qui", type: "select", options: PEOPLE }],
                         danger: p.id ? { label: "Supprimer", confirm: "Supprimer cette playlist ?", run: function () { return db.del("playlists", p.id); } } : null,
                         onSubmit: function (v) { return __awaiter(_this, void 0, void 0, function () {
-                            var i, save, e_55, row;
+                            var i, save, e_63, row;
                             return __generator(this, function (_d) {
                                 switch (_d.label) {
                                     case 0:
@@ -7840,15 +8953,15 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                                         _d.sent();
                                         return [3 /*break*/, 7];
                                     case 3:
-                                        e_55 = _d.sent();
-                                        if (!/owner/i.test(e_55.message || "")) return [3 /*break*/, 5];
+                                        e_63 = _d.sent();
+                                        if (!/owner/i.test(e_63.message || "")) return [3 /*break*/, 5];
                                         row = __spreadValues({}, v);
                                         delete row.owner;
                                         return [4 /*yield*/, save(row)];
                                     case 4:
                                         _d.sent();
                                         return [3 /*break*/, 6];
-                                    case 5: throw e_55;
+                                    case 5: throw e_63;
                                     case 6: return [3 /*break*/, 7];
                                     case 7: return [2 /*return*/];
                                 }
@@ -7925,6 +9038,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         var _e = __m.news, news = _e.news, stopReading = _e.stopReading;
         var _f = __m.misc, home = _f.home, agenda = _f.agenda, music = _f.music;
         var reminders = __m.reminders.reminders;
+        var weather = __m.weather.weather;
+        var amb = __m.ambiance;
         var dashboard = __m.dashboard.dashboard;
         var photos = __m.photos.photos;
         var PAGES = {
@@ -7937,6 +9052,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             photos: { icon: "", label: "Photos", title: "Les photos", mod: photos, tables: ["family_photos"] },
             agenda: { icon: "", label: "Agenda", title: "L\u2019agenda familial", mod: agenda, tables: ["family_events"] },
             news: { icon: "", label: "Actualit\xE9s", title: "L\u2019actualit\xE9 du jour", mod: news, tables: [] },
+            weather: { icon: "", label: "M\xE9t\xE9o", title: "La m\xE9t\xE9o", mod: weather, tables: [] },
             reminders: { icon: "", label: "Rappels", title: "Les rappels", mod: reminders, tables: ["family_reminders"] },
             music: { icon: "", label: "Playlists", title: "Nos playlists", mod: music, tables: ["playlists", "family_tracks"] }
         };
@@ -7974,6 +9090,10 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 $("#subheading").textContent = "";
             }
             $("#floatnav").classList.toggle("onhome", page === "home");
+            var at = document.getElementById("ambTop");
+            if (at)
+                at.onclick = function () { return amb.start(); };
+            amb.idleInit();
             try {
                 root.innerHTML = P.mod.html();
                 P.mod.bind(root, render, go);
@@ -8016,7 +9136,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         }
         function enter(user) {
             return __awaiter(this, void 0, void 0, function () {
-                var e_56, missing;
+                var e_64, missing;
                 return __generator(this, function (_d) {
                     switch (_d.label) {
                         case 0:
@@ -8042,10 +9162,10 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             db.startRealtime();
                             return [3 /*break*/, 5];
                         case 4:
-                            e_56 = _d.sent();
-                            console.error(e_56);
-                            missing = /relation|does not exist|schema cache|permission|42P01|PGRST/i.test(e_56.message || "");
-                            $("#banner").innerHTML = "<div class=\"card glass warn\"><b>Impossible de charger les donn\u00E9es.</b> ".concat(missing ? "Les tables ne sont pas pr\xEAtes : ex\xE9cutez <code>supabase/002_family_sync.sql</code> dans le SQL Editor de Supabase." : esc(e_56.message || ""), "</div>");
+                            e_64 = _d.sent();
+                            console.error(e_64);
+                            missing = /relation|does not exist|schema cache|permission|42P01|PGRST/i.test(e_64.message || "");
+                            $("#banner").innerHTML = "<div class=\"card glass warn\"><b>Impossible de charger les donn\u00E9es.</b> ".concat(missing ? "Les tables ne sont pas pr\xEAtes : ex\xE9cutez <code>supabase/002_family_sync.sql</code> dans le SQL Editor de Supabase." : esc(e_64.message || ""), "</div>");
                             db.startRealtime();
                             return [3 /*break*/, 5];
                         case 5: return [2 /*return*/];
