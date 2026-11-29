@@ -403,6 +403,21 @@ body.ambopen{overflow:hidden}
 @media (orientation:portrait){.ambtemp{font-size:5rem}.ambtop{display:block}.ambtop .ambimg{width:100%;margin:0 0 12px}.ambhours{-webkit-flex-wrap:wrap;flex-wrap:wrap}.ambhours>div{-webkit-flex:0 0 22%;flex:0 0 22%;margin:4px}}
 .amb.black{background:#000;z-index:9500}
 .ambpsg{margin:0 0 16px;padding:12px 16px;border-radius:14px;background:rgba(255,255,255,.1);font-size:1.4rem}.ambpsg.live{background:rgba(211,58,58,.25)}.ambpsg small{display:block;opacity:.8;font-size:1rem;margin-top:2px}.ambbanner.psg{background:#173a6b}.ambbanner small{opacity:.85;margin-left:8px}
+.pill#fsBtn,.pill#ambTop{height:44px;padding:0 16px;font-size:1.05rem}
+.nbgrid{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:-8px}
+.nbcover{position:relative;width:calc(50% - 16px);margin:8px;height:190px;border:0;border-radius:6px 22px 22px 6px;padding:18px 18px 18px 44px;text-align:left;font-family:var(--font);color:#1d2b28;box-shadow:0 6px 14px rgba(0,0,0,.12);cursor:pointer}
+.nbcover b{display:block;font-size:1.4rem;line-height:1.2}.nbcover small{position:absolute;left:44px;bottom:16px;opacity:.7}
+.nbcover .spiral{position:absolute;left:12px;top:12px;bottom:12px;width:14px;background:repeating-linear-gradient(to bottom,rgba(0,0,0,.35) 0,rgba(0,0,0,.35) 8px,transparent 8px,transparent 20px);border-radius:7px}
+@media (min-width:760px){.nbcover{width:calc(25% - 16px)}}
+.nbbar,.nbtools{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;margin-bottom:10px}
+.nbbar>*,.nbtools>*{margin:0 8px 8px 0}.nbtitle{font-size:1.3rem}.nbpg{min-width:56px;text-align:center}
+.nbcol{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.2)}.nbcol.on{box-shadow:0 0 0 3px #2a6f62}
+.nbpaper{position:relative;width:100%;max-width:900px;margin:0 auto;padding-top:130%;background:#fffef9;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.15);overflow:hidden}
+.nbpaper>*{position:absolute;left:0;top:0;width:100%;height:100%}.nbbg{background:center/contain no-repeat}
+.nbpaper canvas{touch-action:none;-webkit-user-select:none;user-select:none}
+.nbrule{pointer-events:none}.nbrule.r-lines{background-image:linear-gradient(to bottom,transparent 94%,#b9cde0 94%);background-size:100% 3.85%;background-position:0 2.5%}
+.nbrule.r-grid{background-image:linear-gradient(to bottom,transparent 93%,#c9d8e6 93%),linear-gradient(to right,transparent 93%,#c9d8e6 93%);background-size:3.85% 2.96%}
+.nbcovers label{display:inline-block;margin-right:8px}.nbcovers input{position:absolute;opacity:0}.nbcovers i{display:block;width:40px;height:40px;border-radius:10px;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.2)}.nbcovers input:checked+i{box-shadow:0 0 0 3px #2a6f62}
 /* LEGACY-FALLBACK : généré (iOS 9 : pas de grille CSS ni de « gap » sur flex). Classes posées par compat.js */
 .nogap .btn > * + *{margin-left:6px}
 .nogap .bar > *{margin-right:10px;margin-bottom:10px}

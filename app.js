@@ -422,8 +422,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         return { MONTHS: MONTHS, seasonalNames: seasonalNames, scoreRecipe: scoreRecipe };
     })();
     __m.db = (function () {
-        var TABLES = ["cellar_items", "recipes", "meal_plans", "shopping_items", "family_events", "playlists", "family_notes", "family_photos", "family_tracks", "family_calendars", "family_reminders", "family_albums"];
-        var OPTIONAL = ["family_photos", "family_tracks", "family_calendars", "family_reminders", "family_albums"];
+        var TABLES = ["cellar_items", "recipes", "meal_plans", "shopping_items", "family_events", "playlists", "family_notes", "family_photos", "family_tracks", "family_calendars", "family_reminders", "family_albums", "family_notebooks", "family_pages"];
+        var OPTIONAL = ["family_photos", "family_tracks", "family_calendars", "family_reminders", "family_albums", "family_notebooks", "family_pages"];
         var CACHE_KEY = "family-cache-v3";
         var store = {
             sb: null,
@@ -5688,7 +5688,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 if (e.ex.indexOf(d.getTime()) >= 0)
                     return;
                 var end = new Date(d.getTime() + dur);
-                if (end >= from && d < to)
+                if ((dur ? end > from : d >= from) && d < to)
                     res.push({ start: d, end: dur ? end : null });
             };
             if (!e.rrule) {
@@ -8649,6 +8649,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         var t = function (k) { return db.store.t[k]; };
         var pIndex = function (o) { return Math.max(0, PEOPLE.indexOf(o)); };
         var ART = {
+            meteo: '<polygon points="20,200 20,150 70,150 70,200" fill="#e9f2fb"/><circle cx="132" cy="70" r="40" fill="#f7c948"/><polygon points="132,14 140,34 124,34" fill="#f7c948"/><polygon points="132,126 140,106 124,106" fill="#e0b132"/><polygon points="76,70 96,78 96,62" fill="#f7c948"/><polygon points="188,70 168,78 168,62" fill="#e0b132"/><circle cx="132" cy="70" r="30" fill="#fbdc7b"/><polygon points="30,150 52,112 90,104 118,120 150,112 182,128 192,160 176,184 40,184" fill="#fdfdfd"/><polygon points="52,112 90,104 84,128 46,134" fill="#e6eef7"/><polygon points="118,120 150,112 182,128 192,160 160,150" fill="#c9d9ea"/><polygon points="40,184 176,184 192,160 150,172 90,172 34,166" fill="#b7cbe0"/><polygon points="72,190 84,190 78,206 66,206" fill="#5b93c9"/><polygon points="106,190 118,190 112,206 100,206" fill="#5b93c9"/>',
+            notes: '<polygon points="42,34 170,34 176,196 48,196" fill="#fbf6e4"/><polygon points="170,34 188,44 192,196 176,196" fill="#e2d7b4"/><polygon points="42,34 170,34 176,48 46,48" fill="#c9694d"/><polygon points="58,74 156,74 156,78 58,78" fill="#b9cde0"/><polygon points="58,100 156,100 156,104 58,104" fill="#b9cde0"/><polygon points="58,126 156,126 156,130 58,130" fill="#b9cde0"/><polygon points="58,152 120,152 120,156 58,156" fill="#b9cde0"/><path d="M62 112C80 84 92 130 108 100S130 96 144 110" fill="none" stroke="#2563c9" stroke-width="5" stroke-linecap="round"/><polygon points="150,130 164,126 196,70 182,62" fill="#f2b878"/><polygon points="182,62 196,70 200,58 190,52" fill="#c9694d"/><polygon points="150,130 164,126 146,150" fill="#3b3b3b"/><polygon points="150,130 156,129 146,150" fill="#e8d3a8"/>',
             courses: '<polygon points="40,92 150,92 160,200 30,200" fill="#d4e9dc"/><polygon points="150,92 176,102 186,200 160,200" fill="#a6c9b4"/><polygon points="40,92 150,92 152,108 38,108" fill="#e4f1e8"/><path d="M62 94C62 60 130 60 130 94" fill="none" stroke="#98bda7" stroke-width="7" stroke-linecap="round"/><polygon points="56,94 62,22 76,24 76,94" fill="#8aa68c"/><polygon points="76,94 82,30 98,34 92,94" fill="#a8c0a1"/><polygon points="56,94 59,68 76,72 76,94" fill="#f3f0e1"/><polygon points="76,94 78,72 92,74 92,94" fill="#e4e8d6"/><polygon points="98,94 104,40 124,34 130,94" fill="#ecdeb9"/><polygon points="104,40 124,34 128,56 106,62" fill="#f5ebcf"/><polygon points="132,94 136,58 162,54 164,94" fill="#f1f6ef"/><polygon points="136,58 162,54 152,44 140,46" fill="#d8e8da"/>',
             agenda: '<polygon points="30,60 190,60 190,200 30,200" fill="#fbf0d6"/><polygon points="30,60 190,60 190,96 30,96" fill="#f2b878"/><polygon points="30,96 190,96 190,104 30,104" fill="#e19f5c"/><rect x="58" y="34" width="16" height="44" rx="8" fill="#c9694d"/><rect x="146" y="34" width="16" height="44" rx="8" fill="#c9694d"/><g fill="#e9d6ab"><rect x="48" y="122" width="22" height="18" rx="4"/><rect x="88" y="122" width="22" height="18" rx="4"/><rect x="128" y="122" width="22" height="18" rx="4"/><rect x="48" y="156" width="22" height="18" rx="4"/><rect x="88" y="156" width="22" height="18" rx="4"/></g><rect x="128" y="156" width="22" height="18" rx="4" fill="#e59a6d"/>',
             menu: '<circle cx="118" cy="128" r="76" fill="#f2a493"/><circle cx="118" cy="128" r="60" fill="#f7b9aa"/><polygon points="80,110 100,88 128,92 150,106 156,134 138,156 108,160 86,146" fill="#e7c876"/><polygon points="100,88 128,92 118,110" fill="#cfb865"/><polygon points="138,156 156,134 160,150 146,166" fill="#a9bd9c"/><polygon points="86,146 108,160 96,170 80,160" fill="#a9bd9c"/><polygon points="40,70 48,70 50,110 38,110" fill="#fbf3e6"/><polygon points="38,110 50,110 46,200 42,200" fill="#fbf3e6"/><polygon points="62,70 74,200 66,200 56,114 56,70" fill="#fbf3e6"/>',
@@ -8668,7 +8670,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             ["agenda", "Calendrier", "agenda", "#fcf0c8", "#f6cd8b"],
             ["news", "Actualit\xE9", "news", "#d6e9f8", "#9ec8e8"],
             ["reminders", "Rappels", "agenda", "#cfe8e0", "#8fc5b5"],
-            ["weather", "M\xE9t\xE9o", "dashboard", "#d6e6f5", "#9cc2e6"],
+            ["weather", "M\xE9t\xE9o", "meteo", "#d6e6f5", "#9cc2e6"],
+            ["notes", "Notes", "notes", "#f6e3a6", "#eec766"],
             ["music", "Playlists", "playlists", "#e1dcf6", "#aeb0ee"]
         ];
         var home = {
@@ -9028,6 +9031,418 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         };
         return { home: home, agenda: agenda, spotifyInfo: spotifyInfo, music: music, homebook: homebook };
     })();
+    __m.notes = (function () {
+        var _d = __m.util, $ = _d.$, $$ = _d.$$, esc = _d.esc, toast = _d.toast, openModal = _d.openModal, closeModal = _d.closeModal, compressImage = _d.compressImage;
+        var db = __m.db;
+        var t = function (k) { return db.store.t[k] || []; };
+        var W = 1200, H = 1560;
+        var COLORS = ["#1d2b28", "#2563c9", "#c93b3b", "#2a8a5a", "#e08a1e"];
+        var SIZES = [[3, "Fin"], [6, "Moyen"], [13, "Gros"]];
+        var COVERS = ["#cfe3f7", "#f7dcd2", "#faf0b0", "#c6edd8", "#e1dcf6", "#f3b3a4"];
+        var RULES = [["lines", "Lignes"], ["grid", "Quadrillage"], ["none", "Aucune"]];
+        var st = { nb: null, pg: 0, tool: "pen", color: COLORS[0], size: 6 };
+        var strokes = [], undone = [], pageId = null, saveT = 0, cv = null, ctx = null, drawing = null;
+        var books = function () { return t("family_notebooks").slice().sort(function (a, b) { return String(a.created_at).localeCompare(String(b.created_at)); }); };
+        var pagesOf = function (id) { return t("family_pages").filter(function (p) { return p.notebook_id === id; }).sort(function (a, b) { return (a.position || 0) - (b.position || 0); }); };
+        var book = function () { return books().find(function (b) { return b.id === st.nb; }); };
+        function paint() {
+            if (!ctx)
+                return;
+            ctx.clearRect(0, 0, W, H);
+            strokes.forEach(function (s) { return drawStroke(s); });
+        }
+        function drawStroke(s) {
+            var p = s.p;
+            if (!p || p.length < 2)
+                return;
+            ctx.save();
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            ctx.lineWidth = s.e ? s.w * 3 : s.w;
+            ctx.strokeStyle = s.c;
+            ctx.fillStyle = s.c;
+            ctx.globalCompositeOperation = s.e ? "destination-out" : "source-over";
+            if (p.length === 2) {
+                ctx.beginPath();
+                ctx.arc(p[0], p[1], ctx.lineWidth / 2, 0, 6.2832);
+                ctx.fill();
+            }
+            else {
+                ctx.beginPath();
+                ctx.moveTo(p[0], p[1]);
+                for (var i = 2; i < p.length - 2; i += 2)
+                    ctx.quadraticCurveTo(p[i], p[i + 1], (p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2);
+                ctx.lineTo(p[p.length - 2], p[p.length - 1]);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+        function save(now) {
+            clearTimeout(saveT);
+            if (!pageId)
+                return;
+            var id = pageId, data = strokes.slice();
+            var run = function () { return db.patch("family_pages", id, { strokes: data, updated_at: ( /* @__PURE__ */new Date()).toISOString() }).catch(function () { return toast("Enregistrement impossible"); }); };
+            if (now)
+                run();
+            else
+                saveT = setTimeout(run, 1200);
+        }
+        function ensurePages() {
+            return __awaiter(this, void 0, void 0, function () {
+                var b;
+                return __generator(this, function (_d) {
+                    switch (_d.label) {
+                        case 0:
+                            b = book();
+                            if (!b)
+                                return [2 /*return*/];
+                            if (!!pagesOf(b.id).length) return [3 /*break*/, 2];
+                            return [4 /*yield*/, db.add("family_pages", { notebook_id: b.id, position: 0, strokes: [] })];
+                        case 1:
+                            _d.sent();
+                            _d.label = 2;
+                        case 2: return [2 /*return*/];
+                    }
+                });
+            });
+        }
+        function loadPage() {
+            var ps = pagesOf(st.nb);
+            if (st.pg >= ps.length)
+                st.pg = ps.length - 1;
+            if (st.pg < 0)
+                st.pg = 0;
+            var p = ps[st.pg];
+            pageId = p ? p.id : null;
+            strokes = p && Array.isArray(p.strokes) ? p.strokes.slice() : [];
+            undone = [];
+        }
+        var notes = {
+            html: function () {
+                var b = book();
+                if (!b) {
+                    var l = books();
+                    return "<div class=\"bar wrapbar\"><button class=\"btn primary\" id=\"nbNew\">\uFF0B Nouveau bloc-note</button></div>\n      <div class=\"nbgrid\">".concat(l.map(function (x) { return "<button class=\"nbcover\" data-nb=\"".concat(x.id, "\" style=\"background:").concat(esc(x.cover || COVERS[0]), "\"><span class=\"spiral\"></span><b>").concat(esc(x.title), "</b><small>").concat(pagesOf(x.id).length || 1, " page").concat(pagesOf(x.id).length > 1 ? "s" : "", "</small></button>"); }).join("") || '<div class="empty">Aucun bloc-note. Cr\xE9ez-en un pour \xE9crire avec le stylet ou le doigt.</div>', "</div>");
+                }
+                var ps = pagesOf(b.id), n = Math.max(1, ps.length);
+                return "<div class=\"nbbar\">\n      <button class=\"btn small\" id=\"nbBack\">\u2039 Blocs-notes</button><b class=\"nbtitle\">".concat(esc(b.title), "</b><span class=\"grow\"></span>\n      <button class=\"btn small\" id=\"nbPrev\" ").concat(st.pg <= 0 ? "disabled" : "", ">\u2039</button><span class=\"nbpg\">").concat(st.pg + 1, " / ").concat(n, "</span><button class=\"btn small\" id=\"nbNext\" ").concat(st.pg >= n - 1 ? "disabled" : "", ">\u203A</button><button class=\"btn small\" id=\"nbAdd\">\uFF0B Page</button>\n    </div>\n    <div class=\"nbtools\">\n      <button class=\"chip ").concat(st.tool === "pen" ? "on" : "", "\" data-tool=\"pen\">Stylo</button><button class=\"chip ").concat(st.tool === "eraser" ? "on" : "", "\" data-tool=\"eraser\">Gomme</button>\n      ").concat(COLORS.map(function (c) { return "<button class=\"nbcol ".concat(st.color === c && st.tool === "pen" ? "on" : "", "\" data-col=\"").concat(c, "\" style=\"background:").concat(c, "\" aria-label=\"Couleur\"></button>"); }).join(""), "\n      ").concat(SIZES.map(function (s) { return "<button class=\"chip ".concat(st.size === s[0] ? "on" : "", "\" data-size=\"").concat(s[0], "\">").concat(s[1], "</button>"); }).join(""), "\n      <span class=\"grow\"></span>\n      <button class=\"chip\" id=\"nbUndo\">Annuler</button><button class=\"chip\" id=\"nbRedo\">R\u00E9tablir</button>\n      <button class=\"chip\" id=\"nbRule\">Lignes : ").concat((RULES.filter(function (r) { return r[0] === (b.ruled || "lines"); })[0] || RULES[0])[1], "</button>\n      <label class=\"chip filebtn\">Image<input type=\"file\" id=\"nbImg\" accept=\"image/*\" hidden></label><button class=\"chip\" id=\"nbImgX\" ").concat(ps[st.pg] && ps[st.pg].bg_url ? "" : "hidden", ">Sans image</button>\n      <button class=\"chip\" id=\"nbClear\">Effacer la page</button><button class=\"chip\" id=\"nbMenu\">Bloc-note\u2026</button>\n    </div>\n    <div class=\"nbpaper\" id=\"nbPaper\"><div class=\"nbbg\" ").concat(ps[st.pg] && ps[st.pg].bg_url ? "style=\"background-image:url('".concat(esc(ps[st.pg].bg_url), "')\"") : "", "></div><div class=\"nbrule r-").concat(esc(b.ruled || "lines"), "\"></div><canvas id=\"nbCv\" width=\"").concat(W, "\" height=\"").concat(H, "\"></canvas></div>");
+            },
+            bind: function (root, rerender) {
+                var _this = this;
+                var open = function (id) {
+                    save(true);
+                    st.nb = id;
+                    st.pg = 0;
+                    ensurePages().then(function () {
+                        loadPage();
+                        rerender();
+                    });
+                };
+                if (!book()) {
+                    $$("[data-nb]", root).forEach(function (b2) {
+                        b2.onclick = function () { return open(b2.dataset.nb); };
+                    });
+                    $("#nbNew", root).onclick = function () { return notebookForm(null, rerender, open); };
+                    return;
+                }
+                var b = book(), cur = pagesOf(b.id)[st.pg];
+                if (!cur || cur.id !== pageId)
+                    loadPage();
+                $("#nbBack", root).onclick = function () {
+                    save(true);
+                    st.nb = null;
+                    pageId = null;
+                    cv = null;
+                    rerender();
+                };
+                var move = function (d) {
+                    save(true);
+                    st.pg += d;
+                    loadPage();
+                    rerender();
+                };
+                $("#nbPrev", root).onclick = function () { return move(-1); };
+                $("#nbNext", root).onclick = function () { return move(1); };
+                $("#nbAdd", root).onclick = function () { return __awaiter(_this, void 0, void 0, function () {
+                    var ps;
+                    return __generator(this, function (_d) {
+                        switch (_d.label) {
+                            case 0:
+                                save(true);
+                                ps = pagesOf(b.id);
+                                return [4 /*yield*/, db.add("family_pages", { notebook_id: b.id, position: ps.length, strokes: [] })];
+                            case 1:
+                                _d.sent();
+                                st.pg = ps.length;
+                                loadPage();
+                                rerender();
+                                return [2 /*return*/];
+                        }
+                    });
+                }); };
+                $$("[data-tool]", root).forEach(function (x) {
+                    x.onclick = function () {
+                        st.tool = x.dataset.tool;
+                        rerender();
+                    };
+                });
+                $$("[data-col]", root).forEach(function (x) {
+                    x.onclick = function () {
+                        st.color = x.dataset.col;
+                        st.tool = "pen";
+                        rerender();
+                    };
+                });
+                $$("[data-size]", root).forEach(function (x) {
+                    x.onclick = function () {
+                        st.size = +x.dataset.size;
+                        rerender();
+                    };
+                });
+                $("#nbUndo", root).onclick = function () {
+                    if (strokes.length) {
+                        undone.push(strokes.pop());
+                        paint();
+                        save();
+                    }
+                };
+                $("#nbRedo", root).onclick = function () {
+                    if (undone.length) {
+                        strokes.push(undone.pop());
+                        paint();
+                        save();
+                    }
+                };
+                $("#nbClear", root).onclick = function () {
+                    if (strokes.length && confirm("Effacer toute l\u2019\xE9criture de cette page ?")) {
+                        strokes = [];
+                        undone = [];
+                        paint();
+                        save(true);
+                    }
+                };
+                $("#nbRule", root).onclick = function () { return __awaiter(_this, void 0, void 0, function () {
+                    var i;
+                    return __generator(this, function (_d) {
+                        switch (_d.label) {
+                            case 0:
+                                i = RULES.map(function (r) { return r[0]; }).indexOf(b.ruled || "lines");
+                                return [4 /*yield*/, db.patch("family_notebooks", b.id, { ruled: RULES[(i + 1) % RULES.length][0] })];
+                            case 1:
+                                _d.sent();
+                                rerender();
+                                return [2 /*return*/];
+                        }
+                    });
+                }); };
+                $("#nbImg", root).onchange = function (e) { return __awaiter(_this, void 0, void 0, function () {
+                    var f, url, _d, _e, err_32;
+                    return __generator(this, function (_f) {
+                        switch (_f.label) {
+                            case 0:
+                                f = e.target.files && e.target.files[0];
+                                if (!f || !pageId)
+                                    return [2 /*return*/];
+                                _f.label = 1;
+                            case 1:
+                                _f.trys.push([1, 5, , 6]);
+                                toast("Ajout de l\u2019image\u2026");
+                                _e = (_d = db).uploadPhoto;
+                                return [4 /*yield*/, compressImage(f, 1600)];
+                            case 2: return [4 /*yield*/, _e.apply(_d, [_f.sent(), "notes"])];
+                            case 3:
+                                url = _f.sent();
+                                return [4 /*yield*/, db.patch("family_pages", pageId, { bg_url: url })];
+                            case 4:
+                                _f.sent();
+                                rerender();
+                                return [3 /*break*/, 6];
+                            case 5:
+                                err_32 = _f.sent();
+                                toast("Image impossible");
+                                return [3 /*break*/, 6];
+                            case 6: return [2 /*return*/];
+                        }
+                    });
+                }); };
+                $("#nbImgX", root).onclick = function () { return __awaiter(_this, void 0, void 0, function () {
+                    return __generator(this, function (_d) {
+                        switch (_d.label) {
+                            case 0: return [4 /*yield*/, db.patch("family_pages", pageId, { bg_url: null })];
+                            case 1:
+                                _d.sent();
+                                rerender();
+                                return [2 /*return*/];
+                        }
+                    });
+                }); };
+                $("#nbMenu", root).onclick = function () { return notebookForm(b, rerender, open); };
+                setupCanvas(root);
+            }
+        };
+        function setupCanvas(root) {
+            cv = $("#nbCv", root);
+            ctx = cv.getContext("2d");
+            paint();
+            var pos = function (cx, cy) {
+                var r = cv.getBoundingClientRect();
+                return [Math.round((cx - r.left) * W / r.width), Math.round((cy - r.top) * H / r.height)];
+            };
+            var begin = function (x, y) {
+                drawing = { c: st.tool === "eraser" ? "#000" : st.color, w: st.size, e: st.tool === "eraser" ? 1 : 0, p: [x, y] };
+                undone = [];
+            };
+            var add = function (x, y) {
+                if (!drawing)
+                    return;
+                var p = drawing.p, lx = p[p.length - 2], ly = p[p.length - 1];
+                if (Math.abs(x - lx) + Math.abs(y - ly) < 2)
+                    return;
+                p.push(x, y);
+                paint();
+                drawStroke(drawing);
+            };
+            var end = function () {
+                if (!drawing)
+                    return;
+                strokes.push(drawing);
+                drawing = null;
+                paint();
+                save();
+            };
+            var stop = function (e) {
+                if (e.cancelable)
+                    e.preventDefault();
+            };
+            if (window.PointerEvent) {
+                cv.style.touchAction = "none";
+                cv.onpointerdown = function (e) {
+                    stop(e);
+                    try {
+                        cv.setPointerCapture(e.pointerId);
+                    }
+                    catch (er) {
+                    }
+                    var q = pos(e.clientX, e.clientY);
+                    begin(q[0], q[1]);
+                };
+                cv.onpointermove = function (e) {
+                    if (!drawing)
+                        return;
+                    stop(e);
+                    var ev = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+                    (ev && ev.length ? ev : [e]).forEach(function (x) {
+                        var q = pos(x.clientX, x.clientY);
+                        add(q[0], q[1]);
+                    });
+                };
+                cv.onpointerup = cv.onpointercancel = function (e) {
+                    stop(e);
+                    end();
+                };
+            }
+            else {
+                cv.addEventListener("touchstart", function (e) {
+                    if (e.touches.length !== 1)
+                        return;
+                    stop(e);
+                    var q = pos(e.touches[0].clientX, e.touches[0].clientY);
+                    begin(q[0], q[1]);
+                }, false);
+                cv.addEventListener("touchmove", function (e) {
+                    if (!drawing)
+                        return;
+                    stop(e);
+                    var q = pos(e.touches[0].clientX, e.touches[0].clientY);
+                    add(q[0], q[1]);
+                }, false);
+                cv.addEventListener("touchend", function (e) {
+                    stop(e);
+                    end();
+                }, false);
+                cv.addEventListener("touchcancel", end, false);
+                cv.onmousedown = function (e) {
+                    var q = pos(e.clientX, e.clientY);
+                    begin(q[0], q[1]);
+                    document.onmousemove = function (m) {
+                        var r = pos(m.clientX, m.clientY);
+                        add(r[0], r[1]);
+                    };
+                    document.onmouseup = function () {
+                        document.onmousemove = document.onmouseup = null;
+                        end();
+                    };
+                };
+            }
+        }
+        function notebookForm(b, rerender, open) {
+            var _this = this;
+            openModal("<h2 class=\"script\">".concat(b ? "Ce bloc-note" : "Nouveau bloc-note", "</h2><form id=\"nbForm\" class=\"stack\">\n    <label class=\"field\"><span>Titre</span><input name=\"title\" required value=\"").concat(esc(b ? b.title : ""), "\" placeholder=\"Ex. Id\u00E9es, Travaux, Liste\"></label>\n    <div class=\"field\"><span>Couleur de couverture</span><div class=\"nbcovers\">").concat(COVERS.map(function (c, i) { return "<label><input type=\"radio\" name=\"cover\" value=\"".concat(c, "\" ").concat((b ? b.cover : COVERS[0]) === c || !b && !i ? "checked" : "", "><i style=\"background:").concat(c, "\"></i></label>"); }).join(""), "</div></div>\n    <label class=\"field\"><span>Lignes sur les pages</span><select name=\"ruled\">").concat(RULES.map(function (r) { return "<option value=\"".concat(r[0], "\" ").concat((b && b.ruled || "lines") === r[0] ? "selected" : "", ">").concat(r[1], "</option>"); }).join(""), "</select></label>\n    <div class=\"actions\">").concat(b ? '<button type="button" class="btn danger" id="nbDel">Supprimer</button>' : "", "<button type=\"button\" class=\"btn\" id=\"nbCancel\">Annuler</button><button class=\"btn primary\" type=\"submit\">Enregistrer</button></div></form>"));
+            var f = $("#nbForm");
+            $("#nbCancel").onclick = closeModal;
+            if (b)
+                $("#nbDel").onclick = function () { return __awaiter(_this, void 0, void 0, function () {
+                    var e_64;
+                    return __generator(this, function (_d) {
+                        switch (_d.label) {
+                            case 0:
+                                if (!confirm("Supprimer ce bloc-note et toutes ses pages ?"))
+                                    return [2 /*return*/];
+                                _d.label = 1;
+                            case 1:
+                                _d.trys.push([1, 3, , 4]);
+                                return [4 /*yield*/, db.del("family_notebooks", b.id)];
+                            case 2:
+                                _d.sent();
+                                st.nb = null;
+                                closeModal();
+                                rerender();
+                                return [3 /*break*/, 4];
+                            case 3:
+                                e_64 = _d.sent();
+                                toast("Suppression impossible");
+                                return [3 /*break*/, 4];
+                            case 4: return [2 /*return*/];
+                        }
+                    });
+                }); };
+            f.onsubmit = function (e) { return __awaiter(_this, void 0, void 0, function () {
+                var v, c, row, err_33;
+                return __generator(this, function (_d) {
+                    switch (_d.label) {
+                        case 0:
+                            e.preventDefault();
+                            v = { title: f.title.value.trim(), ruled: f.ruled.value }, c = f.querySelector("input[name=cover]:checked");
+                            v.cover = c ? c.value : COVERS[0];
+                            _d.label = 1;
+                        case 1:
+                            _d.trys.push([1, 6, , 7]);
+                            if (!b) return [3 /*break*/, 3];
+                            return [4 /*yield*/, db.patch("family_notebooks", b.id, v)];
+                        case 2:
+                            _d.sent();
+                            closeModal();
+                            rerender();
+                            return [3 /*break*/, 5];
+                        case 3: return [4 /*yield*/, db.add("family_notebooks", v)];
+                        case 4:
+                            row = _d.sent();
+                            closeModal();
+                            open(row.id);
+                            _d.label = 5;
+                        case 5: return [3 /*break*/, 7];
+                        case 6:
+                            err_33 = _d.sent();
+                            toast(/family_notebooks|relation|schema/i.test(String(err_33.message || err_33)) ? "Ex\xE9cutez 007_notes.sql dans Supabase" : "Enregistrement impossible");
+                            return [3 /*break*/, 7];
+                        case 7: return [2 /*return*/];
+                    }
+                });
+            }); };
+        }
+        return { notes: notes };
+    })();
     __m.app = (function () {
         var _d = __m.util, $ = _d.$, $$ = _d.$$, esc = _d.esc, toast = _d.toast, openModal = _d.openModal, closeModal = _d.closeModal;
         var db = __m.db;
@@ -9042,6 +9457,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         var amb = __m.ambiance;
         var dashboard = __m.dashboard.dashboard;
         var photos = __m.photos.photos;
+        var notes = __m.notes.notes;
         var PAGES = {
             home: { icon: "", label: "Accueil", title: "Bonjour \xE0 tous", mod: home, tables: ["meal_plans", "family_events", "shopping_items", "recipes", "cellar_items"] },
             dashboard: { icon: "", label: "Tableau de bord", title: "Le tableau de bord", mod: dashboard, tables: ["family_events", "meal_plans", "family_reminders", "family_calendars"] },
@@ -9054,6 +9470,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             news: { icon: "", label: "Actualit\xE9s", title: "L\u2019actualit\xE9 du jour", mod: news, tables: [] },
             weather: { icon: "", label: "M\xE9t\xE9o", title: "La m\xE9t\xE9o", mod: weather, tables: [] },
             reminders: { icon: "", label: "Rappels", title: "Les rappels", mod: reminders, tables: ["family_reminders"] },
+            notes: { icon: "", label: "Notes", title: "Les notes", mod: notes, tables: ["family_notebooks"] },
             music: { icon: "", label: "Playlists", title: "Nos playlists", mod: music, tables: ["playlists", "family_tracks"] }
         };
         var page = "home";
@@ -9063,6 +9480,24 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 page = p;
         }
         catch (e) {
+        }
+        function fullscreen() {
+            var el = document.documentElement, on = document.fullscreenElement || document.webkitFullscreenElement;
+            try {
+                if (on) {
+                    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+                    return;
+                }
+                var f = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen;
+                if (f) {
+                    f.call(el);
+                    return;
+                }
+            }
+            catch (e) {
+            }
+            openModal("<h2 class=\"script\">Plein \u00E9cran sur iPad et iPhone</h2><p>Safari ne propose pas le plein \u00E9cran pour les sites. Pour faire dispara\u00EEtre la barre d\u2019adresse :</p>\n    <ol class=\"steps\"><li>Dans Safari, touchez le bouton <b>Partager</b> (carr\u00E9 avec une fl\u00E8che).</li><li>Choisissez <b>Sur l\u2019\u00E9cran d\u2019accueil</b>, puis <b>Ajouter</b>.</li><li>Ouvrez d\u00E9sormais Family depuis cette ic\u00F4ne : le site s\u2019affiche sans barre d\u2019adresse.</li></ol>\n    <div class=\"actions\"><button class=\"btn primary\" id=\"fsOk\">Compris</button></div>");
+            $("#fsOk").onclick = closeModal;
         }
         function go(p) {
             $("#nav").classList.add("hidden");
@@ -9090,6 +9525,12 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 $("#subheading").textContent = "";
             }
             $("#floatnav").classList.toggle("onhome", page === "home");
+            var fb = document.getElementById("fsBtn");
+            if (fb) {
+                if (window.navigator.standalone)
+                    fb.style.display = "none";
+                fb.onclick = fullscreen;
+            }
             var at = document.getElementById("ambTop");
             if (at)
                 at.onclick = function () { return amb.start(); };
@@ -9102,6 +9543,14 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 root.innerHTML = '<div class="card glass warn"><h3>Cette page n\u2019a pas pu s\u2019afficher</h3><p>' + String(err && err.message || err).replace(/[<>&]/g, " ") + '</p><p class="muted small">' + String(err && err.stack || "").split("\n").slice(0, 3).join(" | ").replace(/[<>&]/g, " ") + "</p></div>";
             }
         }
+        var lastDay = ( /* @__PURE__ */new Date()).toDateString();
+        setInterval(function () {
+            var d = ( /* @__PURE__ */new Date()).toDateString();
+            if (d !== lastDay) {
+                lastDay = d;
+                scheduleRender("*");
+            }
+        }, 6e4);
         var renderTimer;
         function scheduleRender(table) {
             if (table === "_sync")
@@ -9136,7 +9585,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         }
         function enter(user) {
             return __awaiter(this, void 0, void 0, function () {
-                var e_64, missing;
+                var e_65, missing;
                 return __generator(this, function (_d) {
                     switch (_d.label) {
                         case 0:
@@ -9162,10 +9611,10 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                             db.startRealtime();
                             return [3 /*break*/, 5];
                         case 4:
-                            e_64 = _d.sent();
-                            console.error(e_64);
-                            missing = /relation|does not exist|schema cache|permission|42P01|PGRST/i.test(e_64.message || "");
-                            $("#banner").innerHTML = "<div class=\"card glass warn\"><b>Impossible de charger les donn\u00E9es.</b> ".concat(missing ? "Les tables ne sont pas pr\xEAtes : ex\xE9cutez <code>supabase/002_family_sync.sql</code> dans le SQL Editor de Supabase." : esc(e_64.message || ""), "</div>");
+                            e_65 = _d.sent();
+                            console.error(e_65);
+                            missing = /relation|does not exist|schema cache|permission|42P01|PGRST/i.test(e_65.message || "");
+                            $("#banner").innerHTML = "<div class=\"card glass warn\"><b>Impossible de charger les donn\u00E9es.</b> ".concat(missing ? "Les tables ne sont pas pr\xEAtes : ex\xE9cutez <code>supabase/002_family_sync.sql</code> dans le SQL Editor de Supabase." : esc(e_65.message || ""), "</div>");
                             db.startRealtime();
                             return [3 /*break*/, 5];
                         case 5: return [2 /*return*/];
