@@ -8489,7 +8489,8 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         }
         var dashboard = {
             html: function () {
-                return "<div class=\"dashbar\"><button class=\"btn primary\" id=\"ambGo\">Mode \u00E9cran</button><button class=\"btn\" id=\"ambSet\">R\u00E9glages du mode \u00E9cran</button></div><div class=\"dash\"><div class=\"dashwx\">".concat(weatherHTML()).concat(pressureHTML(), "</div><div class=\"dashradar\">").concat(radarHTML()).concat(nw.radioCard("news", ["franceinfo"]), "</div><div class=\"dashside\">").concat(dailyHTML(), "<div class=\"grid2\"><div>").concat(mealsHTML(), "</div><div>").concat(rem.cardHTML(), "</div></div><div class=\"grid2\"><div>").concat(agendaHTML(), "</div><div>").concat(newsHTML(), "</div></div></div></div>");
+                var dn = ( /* @__PURE__ */new Date()).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+                return "<div class=\"dashbar\"><b class=\"dashday\">".concat(esc(dn.charAt(0).toUpperCase() + dn.slice(1)), "</b><span class=\"grow\"></span><button class=\"btn primary\" id=\"ambGo\">Mode \u00E9cran</button><button class=\"btn\" id=\"ambSet\">R\u00E9glages du mode \u00E9cran</button></div><div class=\"dash\"><div class=\"dashwx\">").concat(weatherHTML()).concat(pressureHTML(), "</div><div class=\"dashradar\">").concat(radarHTML()).concat(nw.radioCard("news", ["franceinfo"]), "</div><div class=\"dashside\">").concat(dailyHTML(), "<div class=\"grid2\"><div>").concat(mealsHTML(), "</div><div>").concat(rem.cardHTML(), "</div></div><div class=\"grid2\"><div>").concat(agendaHTML(), "</div><div>").concat(newsHTML(), "</div></div></div></div>");
             },
             bind: function (root, rerender, go) {
                 var _this = this;
@@ -9455,6 +9456,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         var reminders = __m.reminders.reminders;
         var weather = __m.weather.weather;
         var amb = __m.ambiance;
+        var ics = __m.ics;
         var dashboard = __m.dashboard.dashboard;
         var photos = __m.photos.photos;
         var notes = __m.notes.notes;
@@ -9481,24 +9483,6 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
         }
         catch (e) {
         }
-        function fullscreen() {
-            var el = document.documentElement, on = document.fullscreenElement || document.webkitFullscreenElement;
-            try {
-                if (on) {
-                    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-                    return;
-                }
-                var f = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen;
-                if (f) {
-                    f.call(el);
-                    return;
-                }
-            }
-            catch (e) {
-            }
-            openModal("<h2 class=\"script\">Plein \u00E9cran sur iPad et iPhone</h2><p>Safari ne propose pas le plein \u00E9cran pour les sites. Pour faire dispara\u00EEtre la barre d\u2019adresse :</p>\n    <ol class=\"steps\"><li>Dans Safari, touchez le bouton <b>Partager</b> (carr\u00E9 avec une fl\u00E8che).</li><li>Choisissez <b>Sur l\u2019\u00E9cran d\u2019accueil</b>, puis <b>Ajouter</b>.</li><li>Ouvrez d\u00E9sormais Family depuis cette ic\u00F4ne : le site s\u2019affiche sans barre d\u2019adresse.</li></ol>\n    <div class=\"actions\"><button class=\"btn primary\" id=\"fsOk\">Compris</button></div>");
-            $("#fsOk").onclick = closeModal;
-        }
         function go(p) {
             $("#nav").classList.add("hidden");
             if (p !== page)
@@ -9513,6 +9497,7 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
             window.scrollTo(0, 0);
         }
         function render() {
+            lastPaint = Date.now();
             var P = PAGES[page], root = $("#content");
             $$("#nav button").forEach(function (b) { return b.classList.toggle("active", b.dataset.page === page); });
             if (page === "home") {
@@ -9525,12 +9510,6 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 $("#subheading").textContent = "";
             }
             $("#floatnav").classList.toggle("onhome", page === "home");
-            var fb = document.getElementById("fsBtn");
-            if (fb) {
-                if (window.navigator.standalone)
-                    fb.style.display = "none";
-                fb.onclick = fullscreen;
-            }
             var at = document.getElementById("ambTop");
             if (at)
                 at.onclick = function () { return amb.start(); };
@@ -9543,14 +9522,30 @@ var __spreadProps = function (a, b) { return __defProps(a, __getOwnPropDescs(b))
                 root.innerHTML = '<div class="card glass warn"><h3>Cette page n\u2019a pas pu s\u2019afficher</h3><p>' + String(err && err.message || err).replace(/[<>&]/g, " ") + '</p><p class="muted small">' + String(err && err.stack || "").split("\n").slice(0, 3).join(" | ").replace(/[<>&]/g, " ") + "</p></div>";
             }
         }
-        var lastDay = ( /* @__PURE__ */new Date()).toDateString();
-        setInterval(function () {
-            var d = ( /* @__PURE__ */new Date()).toDateString();
-            if (d !== lastDay) {
+        var lastDay = ( /* @__PURE__ */new Date()).toDateString(), lastPaint = Date.now();
+        function checkDay() {
+            var d = ( /* @__PURE__ */new Date()).toDateString(), stale = page === "dashboard" && Date.now() - lastPaint > 15 * 60 * 1e3;
+            if (d !== lastDay || stale) {
                 lastDay = d;
-                scheduleRender("*");
+                lastPaint = Date.now();
+                if ($("#appShell") && !$("#appShell").classList.contains("hidden")) {
+                    try {
+                        ics.refreshAll(false).then(function () { return scheduleRender("*"); }, function () { return scheduleRender("*"); });
+                    }
+                    catch (e) {
+                        scheduleRender("*");
+                    }
+                    scheduleRender("*");
+                }
             }
-        }, 6e4);
+        }
+        setInterval(checkDay, 3e4);
+        document.addEventListener("visibilitychange", function () {
+            if (!document.hidden)
+                checkDay();
+        });
+        window.addEventListener("focus", checkDay);
+        window.addEventListener("pageshow", checkDay);
         var renderTimer;
         function scheduleRender(table) {
             if (table === "_sync")

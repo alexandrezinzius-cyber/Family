@@ -382,7 +382,7 @@ main.sheet { position: relative; background: var(--sheet); border-radius: 38px 3
 .wxhours.scroll{display:-webkit-flex;display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:6px}.wxhours.scroll .wxh{-webkit-flex:0 0 58px;flex:0 0 58px;width:58px;margin:0 4px 0 0}
 .wxcurve{margin-top:4px}.wxl{font-size:10px;fill:#6b7a72}
 .wxday{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)}.wxday .dn{width:92px;font-weight:600;text-transform:capitalize}.wxday .dl{-webkit-flex:1;flex:1;margin-left:8px;min-width:0}.wxday .rg{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;width:150px}.wxday .rg small{width:30px;text-align:center}.wxbar{position:relative;-webkit-flex:1;flex:1;height:6px;border-radius:3px;background:rgba(0,0,0,.08);display:block}.wxbar i{position:absolute;top:0;height:6px;border-radius:3px;background:linear-gradient(90deg,#8fb7e3,#e07a3a);display:block}.wxday .dp{width:56px;text-align:right}.wxday .dw{width:62px;text-align:right}
-.dashbar{margin:0 0 10px}.dashbar .btn{margin-right:8px}
+.dashbar{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;margin:0 0 10px}.dashbar .btn{margin-right:8px}
 /* mode écran */
 body.ambopen{overflow:hidden}
 .amb{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9000;background:#10201a;color:#fff;overflow:hidden;font-size:1.1rem}
@@ -403,7 +403,7 @@ body.ambopen{overflow:hidden}
 @media (orientation:portrait){.ambtemp{font-size:5rem}.ambtop{display:block}.ambtop .ambimg{width:100%;margin:0 0 12px}.ambhours{-webkit-flex-wrap:wrap;flex-wrap:wrap}.ambhours>div{-webkit-flex:0 0 22%;flex:0 0 22%;margin:4px}}
 .amb.black{background:#000;z-index:9500}
 .ambpsg{margin:0 0 16px;padding:12px 16px;border-radius:14px;background:rgba(255,255,255,.1);font-size:1.4rem}.ambpsg.live{background:rgba(211,58,58,.25)}.ambpsg small{display:block;opacity:.8;font-size:1rem;margin-top:2px}.ambbanner.psg{background:#173a6b}.ambbanner small{opacity:.85;margin-left:8px}
-.pill#fsBtn,.pill#ambTop{height:44px;padding:0 16px;font-size:1.05rem}
+.pill#ambTop{height:44px;padding:0 16px;font-size:1.05rem}
 .nbgrid{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:-8px}
 .nbcover{position:relative;width:calc(50% - 16px);margin:8px;height:190px;border:0;border-radius:6px 22px 22px 6px;padding:18px 18px 18px 44px;text-align:left;font-family:var(--font);color:#1d2b28;box-shadow:0 6px 14px rgba(0,0,0,.12);cursor:pointer}
 .nbcover b{display:block;font-size:1.4rem;line-height:1.2}.nbcover small{position:absolute;left:44px;bottom:16px;opacity:.7}
@@ -418,6 +418,7 @@ body.ambopen{overflow:hidden}
 .nbrule{pointer-events:none}.nbrule.r-lines{background-image:linear-gradient(to bottom,transparent 94%,#b9cde0 94%);background-size:100% 3.85%;background-position:0 2.5%}
 .nbrule.r-grid{background-image:linear-gradient(to bottom,transparent 93%,#c9d8e6 93%),linear-gradient(to right,transparent 93%,#c9d8e6 93%);background-size:3.85% 2.96%}
 .nbcovers label{display:inline-block;margin-right:8px}.nbcovers input{position:absolute;opacity:0}.nbcovers i{display:block;width:40px;height:40px;border-radius:10px;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.2)}.nbcovers input:checked+i{box-shadow:0 0 0 3px #2a6f62}
+.dashday{font-size:1.25rem;margin-right:12px}
 /* LEGACY-FALLBACK : généré (iOS 9 : pas de grille CSS ni de « gap » sur flex). Classes posées par compat.js */
 .nogap .btn > * + *{margin-left:6px}
 .nogap .bar > *{margin-right:10px;margin-bottom:10px}
